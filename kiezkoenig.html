@@ -743,8 +743,7 @@ button.qr {
   gap: 14px;
   min-height: 24px;
 }
-.legal button,
-.legal a {
+.legal button {
   border: 0;
   background: none;
   padding: 6px 0;
@@ -1550,12 +1549,54 @@ button.qr {
   }
 }
 
+/* Zurück zur Startseite mit allen Spielen: groß genug zum Treffen */
+.hubback {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 18px 0 10px;
+  margin-bottom: -6px;
+  border-radius: 22px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 16px/1 var(--body);
+  text-decoration: none;
+  flex: none;
+}
+.hubback svg {
+  width: 20px;
+  height: 20px;
+}
+.hubback:active {
+  transform: translateY(1px);
+}
+
+/* 1.1: gezogene Karten fliegen vom Stapel auf die Hand */
+.flycard {
+  position: absolute;
+  z-index: 60;
+  pointer-events: none;
+  box-shadow: 0 6px 16px rgba(10, 16, 22, 0.35);
+}
+.flycard svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.hand .hcard.fresh {
+  box-shadow: 0 0 0 3px var(--signal), 0 2px 5px rgba(20, 12, 36, 0.28);
+}
+
 </style>
 </head>
 <body>
 <div id="app">
 
   <section id="home" class="screen home scroll">
+    <a id="hHub" class="hubback" href="./" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Alle Spiele</a>
     <div class="fan" id="fan" aria-hidden="true"></div>
     <h1 class="wordmark">Kiezkönig</h1>
     <p class="lede">Sammle Straßen, kassiere Miete, schnapp dir fremde Viertel. Wer zuerst drei komplette Viertel hat, regiert den Kiez.</p>
@@ -1565,7 +1606,7 @@ button.qr {
       <button class="btn primary" id="hSolo">Allein gegen den Computer</button>
       <button class="btn" id="hFriends">Mit Freunden spielen</button>
       <button class="btn plain" id="hRules">Regeln und Karten</button>
-      <p class="hint legal"><a id="hHub" href="./" hidden>Alle Spiele</a><span id="hVer"></span><button id="hImp" hidden>Impressum</button><button id="hDs" hidden>Datenschutz</button></p>
+      <p class="hint legal"><span id="hVer"></span><button id="hImp" hidden>Impressum</button><button id="hDs" hidden>Datenschutz</button></p>
     </div>
   </section>
 
@@ -1670,7 +1711,7 @@ var __m={};function __req(p){var k=p.replace(/^.*\//,'').replace(/\.js$/,'');if(
 __m["engine"]=(function(require){var module={exports:{}};var exports=module.exports;
 'use strict';
 /*
- * Kiezkönig: Regeln wie beim Kartenspiel Monopoly Deal, eigene Namen und eigene Karten.
+ * Kiezkönig: Kartenspiel um Straßen, Miete und Übernahmen, eigene Namen und eigene Karten.
  *
  * Wer zuerst drei komplette Viertel in verschiedenen Farben besitzt, gewinnt.
  * Zug: 2 Karten ziehen (5 bei leerer Hand), bis zu 3 Karten ausspielen, am Ende höchstens 7 auf der Hand.
@@ -7341,7 +7382,7 @@ const Net = require('./net.js');
 const QR = require('../vendor/qrcode.js');
 
 const APP = 'Kiezkönig';
-const VERSION = '1.0.1';
+const VERSION = '1.1';
 const REACTIONS = ['😂', '👏', '😱', '🙈', '😤', '🔥', 'Autsch', 'Danke'];
 /* Angaben für Impressum und Datenschutz, beim Bauen aus legal.json eingesetzt */
 const LEGAL = {"name":"Sebastian Straub","street":"Enzianweg 1","city":"89269 Vöhringen","email":"seba.straub99@gmail.com","phone":""};
@@ -7426,6 +7467,8 @@ const S = {
   promptKey: '',
   lastSeq: 0,
   feed: [],
+  draws: [],
+  handIds: null,
   shownEnd: false,
   mpMsg: '',
   busy: false,
@@ -7582,6 +7625,8 @@ function leaveSession(leaveRoom) {
   S.promptKey = '';
   S.lastSeq = 0;
   S.feed = [];
+  S.draws = [];
+  S.handIds = null;
   S.pile = null;
   S.busy = false;
   $('rxPal').hidden = true;
@@ -7634,6 +7679,8 @@ function onView(v) {
       S.promptKey = '';
       S.lastSeq = 0;
       S.feed = [];
+      S.draws = [];
+      S.handIds = null;
     }
     show('mp');
     renderLobby();
@@ -8260,6 +8307,7 @@ function renderGame() {
   renderMine(g);
   renderActbar(g);
   renderHand(g);
+  playDraws(g);
   if (S.room && S.room.reacts) {
     for (const rc of S.room.reacts) {
       if (rc.id > (S.lastReact || 0)) {
@@ -8378,6 +8426,8 @@ function renderFeed(g) {
   if (fresh.length) {
     const first = S.lastSeq === 0;
     for (const e of first ? fresh.slice(-3) : fresh) {
+      /* Zugbeginn: gezogene Karten sichtbar vom Stapel fliegen lassen */
+      if (!first && e.t === 'turn' && e.drew > 0) S.draws.push({ p: e.p, k: e.drew });
       const c = eventCard(e);
       if (c >= 0) S.pile = { c, who: e.p, word: PILE_WORD[e.t] || '' };
       const text = eventText(g, e);
@@ -8487,8 +8537,21 @@ function renderHand(g) {
   box.style.setProperty('--hw', w + 'px');
   box.style.height = Math.round(w * 1.4) + 10 + 'px';
   const x0 = total > W ? 0 : (W - total) / 2;
+  /* Welche Karten sind neu dazugekommen? (Mehrfach vorhandene zählen einzeln) */
+  const before = S.handIds ? S.handIds.slice() : null;
+  const fresh = new Set();
+  if (before) {
+    for (const id of hand) {
+      const i = before.indexOf(id);
+      if (i >= 0) before.splice(i, 1);
+      else fresh.add(id);
+    }
+  }
+  S.handIds = hand.slice();
+  S.freshEls = [];
   hand.forEach((id, k) => {
-    const c = cardEl(id, 'hcard');
+    const c = cardEl(id, 'hcard' + (fresh.has(id) ? ' fresh' : ''));
+    if (fresh.has(id)) S.freshEls.push(c);
     c.style.left = Math.round(x0 + k * step) + 'px';
     c.style.zIndex = String(k + 1);
     c.tabIndex = 0;
@@ -8499,6 +8562,60 @@ function renderHand(g) {
     box.appendChild(c);
   });
   if (!n) box.appendChild(el('p', 'empty', 'Keine Karten auf der Hand. Im nächsten Zug ziehst du 5.'));
+}
+
+/* Gezogene Karten fliegen als Rückseiten vom Stapel zur Hand (oder zum Platz des Gegners) */
+function playDraws(g) {
+  const list = S.draws.splice(0);
+  const freshEls = S.freshEls || [];
+  S.freshEls = [];
+  for (const el2 of freshEls) setTimeout(() => el2.classList.remove('fresh'), 2600);
+  if (!list.length) return;
+  const deck = $('gDeck').getBoundingClientRect();
+  const app = $('app').getBoundingClientRect();
+  let wait = 0;
+  for (const d of list) {
+    const targets = [];
+    if (d.p === g.me) {
+      for (const c of freshEls.slice(0, d.k)) targets.push({ el: c, r: c.getBoundingClientRect() });
+    } else {
+      const opp = $('opps').querySelector(`.opp[data-seat="${d.p}"]`);
+      if (opp) {
+        const r = opp.getBoundingClientRect();
+        for (let i = 0; i < d.k; i++) targets.push({ el: null, r: { left: r.left + r.width / 2 - 18 + i * 6, top: r.top + r.height / 2 - 25, width: 36, height: 50 } });
+      }
+    }
+    if (REDUCED || !targets.length || typeof document.body.animate !== 'function') continue;
+    targets.forEach((t, i) => {
+      const delay = wait + i * 170;
+      const fly = el('div', 'card flycard');
+      fly.innerHTML = C.backSVG();
+      const w = t.r.width || 60;
+      fly.style.width = w + 'px';
+      fly.style.height = w * 1.4 + 'px';
+      fly.style.left = t.r.left - app.left + 'px';
+      fly.style.top = t.r.top - app.top + 'px';
+      $('app').appendChild(fly);
+      const sx = deck.left + 5 - t.r.left;
+      const sy = deck.top + 4 - t.r.top;
+      const sc = 22 / w;
+      fly.animate(
+        [
+          { transform: `translate(${sx}px, ${sy}px) scale(${sc}) rotate(-8deg)`, opacity: 1 },
+          { transform: `translate(${sx * 0.45}px, ${sy * 0.45 - 30}px) scale(${(sc + 1) / 2}) rotate(6deg)`, opacity: 1, offset: 0.55 },
+          { transform: 'translate(0, 0) scale(1) rotate(0deg)', opacity: 1 },
+        ],
+        { duration: 560, delay, easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)', fill: 'backwards' }
+      ).onfinish = () => {
+        fly.remove();
+        if (t.el) t.el.animate([{ transform: 'translateY(-10px)' }, { transform: 'translateY(0)' }], { duration: 220, easing: 'ease-out' });
+      };
+      /* die echte Karte erscheint erst, wenn die Rückseite gelandet ist */
+      if (t.el) t.el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: delay + 560, fill: 'none' });
+      setTimeout(() => fly.remove(), delay + 900);
+    });
+    wait += targets.length * 170 + 200;
+  }
 }
 
 /* Hand sortiert: Straßen nach Farbe, dann Miete, Aktionen, Geld */
