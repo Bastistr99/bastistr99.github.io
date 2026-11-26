@@ -1146,7 +1146,11 @@ button.qr {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: max(8px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom));
+  padding: max(6px, env(safe-area-inset-top)) 0 max(4px, env(safe-area-inset-bottom));
+}
+.sgame .top,
+.sgame .net {
+  margin: 0 8px;
 }
 .sgame .top {
   display: flex;
@@ -1358,38 +1362,96 @@ button.qr {
     opacity: 0;
   }
 }
-.statusbar {
-  position: relative;
+.sgame .rxpal {
+  position: absolute;
+  right: 10px;
+  top: 64px;
+  bottom: auto;
+  z-index: 45;
+}
+.sgame .top .rx {
   flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 4px;
-}
-.statusbar #gStatus {
-  flex: 1;
-  color: var(--ink2);
-  font-size: 14.5px;
-}
-.statusbar.myturn #gStatus {
-  color: var(--ink);
-  font-weight: 700;
-}
-.statusbar .rx {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   margin: 0;
   border-radius: 12px;
   border: 1.5px solid var(--line);
   background: var(--surface);
   color: var(--ink);
 }
-.sgame .rxpal {
+.turnban {
   position: absolute;
-  right: 10px;
-  bottom: 56px;
-  z-index: 45;
+  left: 50%;
+  top: 50%;
+  z-index: 6;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 22px;
+  border-radius: 16px;
+  background: rgba(20, 24, 30, 0.88);
+  color: #fff;
+  pointer-events: none;
+  white-space: nowrap;
+  box-shadow: var(--lift);
+}
+.turnban b {
+  font: 400 26px/1 var(--display);
+}
+.turnban.t0 b {
+  color: var(--coral);
+}
+.turnban.t1 b {
+  color: var(--teal);
+}
+.turnban span {
+  font-size: 13px;
+  color: #d9dee4;
+}
+.turnban.show {
+  animation: ban 1.5s ease-out both;
+}
+@keyframes ban {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.04);
+  }
+  20% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+}
+.boardwrap.shake {
+  animation: shake 0.45s ease-out;
+}
+@keyframes shake {
+  15% {
+    transform: translate(-5px, 2px);
+  }
+  30% {
+    transform: translate(5px, -3px);
+  }
+  45% {
+    transform: translate(-4px, -1px);
+  }
+  60% {
+    transform: translate(3px, 2px);
+  }
+  80% {
+    transform: translate(-1px, 0);
+  }
 }
 .bubble {
   position: absolute;
@@ -1530,14 +1592,15 @@ button.qr {
     <header class="top">
       <button class="iconbtn" id="gMenu" aria-label="Menü"></button>
       <div class="score" id="gScore"></div>
+      <button class="rx" id="gRx" type="button" aria-label="Reaktion senden" hidden></button>
     </header>
     <div class="net" id="gNet" hidden role="status"></div>
     <div class="boardwrap" id="boardWrap">
       <canvas id="board" aria-label="Spieltisch"></canvas>
       <div class="pop" id="pop" hidden></div>
-      <div class="flickhint" id="hint" hidden><span class="finger" aria-hidden="true"></span>Finger auf deinen Korken und zügig nach vorn wischen</div>
+      <div class="turnban" id="turnBan" hidden aria-live="polite"></div>
+      <div class="flickhint" id="hint" hidden><span class="finger" aria-hidden="true"></span>Wisch in deiner Hälfte zügig nach vorn</div>
     </div>
-    <div class="statusbar" id="gStatusBar"><span id="gStatus" aria-live="polite"></span><button class="rx" id="gRx" type="button" aria-label="Reaktion senden" hidden></button></div>
     <div class="rxpal" id="rxPal" hidden></div>
   </section>
 
@@ -1554,9 +1617,9 @@ button.qr {
     <section>
       <h3>Schnippen</h3>
       <ul>
-        <li>Leg den Finger auf deinen Korken in der markierten Ecke und wisch zügig nach vorn.</li>
-        <li>Je schneller der Wisch, desto weiter rutscht der Korken. Er fliegt in die Richtung, in die du zuletzt wischst.</li>
-        <li>Langsam ziehen verschiebt den Korken nur, innerhalb deiner Ecke.</li>
+        <li>Setz den Finger irgendwo in deiner Hälfte auf und wisch zügig nach vorn. Der Korken startet aus deiner markierten Ecke.</li>
+        <li>Je schneller der Wisch, desto weiter rutscht der Korken. Er fliegt in die Richtung, in die du wischst. Ein kurzer Pfeil zeigt dir danach Richtung und Weite.</li>
+        <li>Berührst du den Korken selbst und ziehst langsam, verschiebst du ihn innerhalb deiner Ecke.</li>
         <li>An den Pfosten prallt der Korken ab. Über den Rand fällt er herunter.</li>
       </ul>
     </section>
@@ -1589,12 +1652,12 @@ __m["engine"]=(function(require){var module={exports:{}};var exports=module.expo
  * Die Physik rechnet nur mit + − × ÷ und Wurzel. Das liefert in jedem Browser bitgenau dasselbe Ergebnis,
  * deshalb kann jedes Handy einen Schuss aus Startpunkt und Geschwindigkeit selbst nachspielen.
  *
- * Koordinaten: Matte 100 breit, 220 lang. Team 0 steht unten (y = 220) und schießt nach oben,
+ * Koordinaten: Matte 100 breit, 180 lang (passt hochkant auf Handys). Team 0 steht unten (y = 180) und schießt nach oben,
  * Team 1 steht oben (y = 0) und schießt nach unten.
  */
 
 const W = 100;
-const L = 220;
+const L = 180;
 const MID = L / 2;
 const R = 3.3; /* Kronkorken */
 const POST_R = 6; /* Pfosten */
@@ -1611,14 +1674,14 @@ const TARGETS = [11, 21];
 /* Felder, gemessen vom Ende, auf das geschossen wird */
 const GATE = { half: POST_X[1] - 50 - POST_R, lo: POST_DY - POST_R, hi: POST_DY + POST_R };
 const FIELDS = [
-  { v: 3, lo: 40, hi: 62 },
-  { v: 2, lo: 62, hi: 86 },
-  { v: 1, lo: 86, hi: MID },
+  { v: 3, lo: 40, hi: 58 },
+  { v: 2, lo: 58, hi: 74 },
+  { v: 1, lo: 74, hi: MID },
 ];
-const halfWidth = (dy) => 10 + (dy - 40) * 0.55;
+const halfWidth = (dy) => 10 + (dy - 40) * 0.6;
 
 /* Abwurfzone: am eigenen Ende, in der linken oder rechten Ecke (aus Sicht des Schützen) */
-const LAUNCH = { dyLo: 5, dyHi: 17, xIn: 20, xOut: 4 };
+const LAUNCH = { dyLo: 5, dyHi: 17, xIn: 17, xOut: 4 };
 
 const posts = [
   { x: POST_X[0], y: POST_DY, team: 1 },
@@ -1930,11 +1993,11 @@ function choose(G, seat, level, rnd) {
   const ty = (dy) => (t === 0 ? dy : E.L - dy);
   const goals = [
     [50, ty(E.POST_DY)],
-    [50, ty(51)],
-    [45, ty(53)],
-    [55, ty(53)],
-    [50, ty(74)],
-    [50, ty(98)],
+    [50, ty(48)],
+    [45, ty(50)],
+    [55, ty(50)],
+    [50, ty(66)],
+    [50, ty(82)],
   ];
   const opts = [];
   for (const f of froms) {
@@ -2544,8 +2607,13 @@ __m["board"]=(function(require){var module={exports:{}};var exports=module.expor
 'use strict';
 /*
  * Der Tisch: Holzplatte mit aufgemalten Feldern, Pfosten und Kronkorken, gezeichnet auf Canvas.
- * Dazu die Wisch-Geste: Finger auf den Korken, nach vorn schnippen. Die Geschwindigkeit der letzten
- * Fingerbewegung bestimmt Richtung und Kraft des Schusses.
+ *
+ * Schnippen: irgendwo in der eigenen Hälfte den Finger aufsetzen und zügig nach vorn wischen.
+ * Richtung = Richtung des Wischs, Weite = Tempo des Wischs. Wer den Korken selbst berührt und
+ * langsam zieht, verschiebt ihn innerhalb seiner Ecke.
+ *
+ * Effekte: Spur hinter dem Korken, wackelnde Pfosten, Staubring bei der Landung, aufleuchtendes Feld,
+ * Konfetti beim Sieg. Alles läuft in einer einzigen Zeichenschleife.
  */
 const E = require('../shared/engine.js');
 
@@ -2553,13 +2621,16 @@ const TEAM = [
   { main: '#FF5E3A', dark: '#B8361C', light: '#FFB19E', name: 'Koralle' },
   { main: '#18B7A8', dark: '#0B7168', light: '#93E6DD', name: 'Türkis' },
 ];
-const WOOD = { base: '#D9A867', dark: '#B9854A', seam: 'rgba(92, 56, 24, 0.35)', grain: 'rgba(120, 72, 30, 0.13)', edge: '#5B3A20' };
-const PAINT = '#F6EBD7';
+const WOOD = { base: '#D9A867', seam: 'rgba(92, 56, 24, 0.35)', grain: 'rgba(120, 72, 30, 0.13)', edge: '#5B3A20' };
 const INK = '#4A2E17';
 const FONT = "'Archivo Black', 'Arial Black', system-ui, sans-serif";
 
-/* Wie stark ein Wisch wirkt: Geschwindigkeit = K · Wurzel(Finger in px/ms). Ein zügiger Wisch (≈ 1,2 px/ms) trifft das Dreierfeld. */
-const FLICK = { K: 214, exp: 0.5, minSpeed: 0.28, window: 80, maxTravel: 170 };
+/*
+ * Vom Wisch zur Weite: Weite = A + B · ln(Tempo in px/ms). Ein lockerer Wisch (≈ 1 px/ms) bleibt kurz vor der Mitte,
+ * ein zügiger (≈ 1,8) landet im Dreierfeld, ein sehr schneller (≈ 2,4) in der Gasse, darüber fliegt er hinten runter.
+ * Der Logarithmus macht schnelle Wische gutmütig: doppelt so schnell heißt nicht doppelt so weit.
+ */
+const FLICK = { A: 70, B: 85, minSpeed: 0.35, window: 90, maxTravel: 180, maxDist: 230 };
 
 function seeded(seed) {
   const st = { s: seed };
@@ -2572,16 +2643,16 @@ function seeded(seed) {
 }
 
 /* Kronkorken von oben: gezackter Rand aus Blech, innen die Teamfarbe mit einem Stern, der die Drehung zeigt */
-function drawCap(ctx, x, y, team, angle, scale, alpha, sh) {
-  sh = sh || 1;
+function drawCap(ctx, x, y, team, angle, scale, alpha, sh, lift) {
   const r = E.R * (scale || 1);
+  sh = sh || 1;
+  const up = lift || 0;
   ctx.save();
   ctx.globalAlpha = alpha === undefined ? 1 : alpha;
   ctx.translate(x, y);
-  /* Schatten */
   ctx.fillStyle = 'rgba(40, 20, 5, 0.35)';
   ctx.beginPath();
-  ctx.ellipse(0.45 * sh, 0.7 * sh, r * 1.02, r * 1.02, 0, 0, Math.PI * 2);
+  ctx.ellipse((0.45 + up) * sh, (0.7 + up * 1.4) * sh, r * 1.02, r * 1.02, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.rotate(angle || 0);
   const teeth = 21;
@@ -2589,10 +2660,8 @@ function drawCap(ctx, x, y, team, angle, scale, alpha, sh) {
   for (let i = 0; i < teeth * 2; i++) {
     const a = (i / (teeth * 2)) * Math.PI * 2;
     const rr = i % 2 ? r * 0.9 : r;
-    const px = Math.cos(a) * rr;
-    const py = Math.sin(a) * rr;
-    if (i) ctx.lineTo(px, py);
-    else ctx.moveTo(px, py);
+    if (i) ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    else ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
   }
   ctx.closePath();
   const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r * 1.05);
@@ -2612,7 +2681,6 @@ function drawCap(ctx, x, y, team, angle, scale, alpha, sh) {
   ctx.lineWidth = 0.22;
   ctx.strokeStyle = c.dark;
   ctx.stroke();
-  /* Stern */
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
@@ -2625,35 +2693,52 @@ function drawCap(ctx, x, y, team, angle, scale, alpha, sh) {
   ctx.restore();
 }
 
-function drawPost(ctx, p, sh) {
-  sh = sh || 1;
+function drawPost(ctx, p, sh, wob) {
   const c = TEAM[p.team];
+  const x = p.x + (wob ? wob.x : 0);
+  const y = p.y + (wob ? wob.y : 0);
   ctx.save();
   ctx.fillStyle = 'rgba(40, 20, 5, 0.38)';
   ctx.beginPath();
   ctx.ellipse(p.x + 1.1 * sh, p.y + 1.6 * sh, E.POST_R * 1.05, E.POST_R * 1.05, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(p.x, p.y, E.POST_R, 0, Math.PI * 2);
+  ctx.arc(x, y, E.POST_R, 0, Math.PI * 2);
   ctx.fillStyle = c.dark;
   ctx.fill();
-  const g = ctx.createRadialGradient(p.x - 2 * sh, p.y - 2.2 * sh, 0.5, p.x, p.y, E.POST_R * 0.85);
+  const g = ctx.createRadialGradient(x - 2 * sh, y - 2.2 * sh, 0.5, x, y, E.POST_R * 0.85);
   g.addColorStop(0, c.light);
   g.addColorStop(0.55, c.main);
   g.addColorStop(1, c.dark);
   ctx.beginPath();
-  ctx.arc(p.x, p.y, E.POST_R * 0.82, 0, Math.PI * 2);
+  ctx.arc(x, y, E.POST_R * 0.82, 0, Math.PI * 2);
   ctx.fillStyle = g;
   ctx.fill();
   ctx.restore();
 }
 
-/* Alles, was sich nicht bewegt: Holz, Felder, Linien, Abwurfecken, Pfosten */
+/* Felder als Flächen, damit sie aufleuchten können */
+function fieldPath(ctx, end, f) {
+  const Y = (dy) => (end === 0 ? dy : E.L - dy);
+  const a = E.halfWidth(f.lo);
+  const b = E.halfWidth(f.hi);
+  ctx.beginPath();
+  ctx.moveTo(50 - a, Y(f.lo));
+  ctx.lineTo(50 + a, Y(f.lo));
+  ctx.lineTo(50 + b, Y(f.hi));
+  ctx.lineTo(50 - b, Y(f.hi));
+  ctx.closePath();
+}
+function gateRect(end) {
+  const Y = (dy) => (end === 0 ? dy : E.L - dy);
+  return { x: 50 - E.GATE.half, y: Math.min(Y(E.GATE.lo), Y(E.GATE.hi)), w: E.GATE.half * 2, h: E.GATE.hi - E.GATE.lo };
+}
+
+/* Alles, was sich nicht bewegt: Holz, Licht, Felder, Linien, Abwurfecken */
 function drawTable(ctx) {
   const rnd = seeded(7);
   ctx.fillStyle = WOOD.base;
   ctx.fillRect(0, 0, E.W, E.L);
-  /* Dielen längs */
   const pw = E.W / 8;
   for (let i = 0; i < 8; i++) {
     ctx.fillStyle = `rgba(${i % 2 ? '255, 240, 210' : '120, 70, 25'}, ${0.04 + rnd() * 0.05})`;
@@ -2676,46 +2761,34 @@ function drawTable(ctx) {
       ctx.stroke();
     }
   }
-  /* beide Enden: Felder für den Angreifer, Gasse in der Farbe der Verteidiger */
   for (const end of [0, 1]) {
-    /* end 0: oben, dort punktet Team 0; end 1: unten, dort punktet Team 1 */
     const Y = (dy) => (end === 0 ? dy : E.L - dy);
     const defend = end === 0 ? 1 : 0;
     for (const f of E.FIELDS) {
-      const a = E.halfWidth(f.lo);
-      const b = E.halfWidth(f.hi);
-      ctx.beginPath();
-      ctx.moveTo(50 - a, Y(f.lo));
-      ctx.lineTo(50 + a, Y(f.lo));
-      ctx.lineTo(50 + b, Y(f.hi));
-      ctx.lineTo(50 - b, Y(f.hi));
-      ctx.closePath();
+      fieldPath(ctx, end, f);
       ctx.fillStyle = f.v === 3 ? 'rgba(246, 235, 215, 0.95)' : f.v === 2 ? 'rgba(246, 235, 215, 0.72)' : 'rgba(246, 235, 215, 0.45)';
       ctx.fill();
       ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = 0.7;
       ctx.stroke();
-      /* Zahl, lesbar vom Schützen am anderen Ende */
       ctx.save();
       ctx.translate(50, Y((f.lo + f.hi) / 2));
       if (end === 1) ctx.rotate(Math.PI);
       ctx.fillStyle = f.v === 3 ? INK : 'rgba(74, 46, 23, 0.78)';
-      ctx.font = `${f.v === 3 ? 13 : 11}px ${FONT}`;
+      ctx.font = `${f.v === 3 ? 12 : 10}px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(f.v), 0, 0.6);
       ctx.restore();
     }
-    /* Gasse zwischen den Pfosten: Volltreffer setzt die Verteidiger auf 0 */
-    const gx = 50 - E.GATE.half;
-    const gy = Math.min(Y(E.GATE.lo), Y(E.GATE.hi));
+    const gr = gateRect(end);
     ctx.fillStyle = TEAM[defend].main;
     ctx.globalAlpha = 0.92;
-    ctx.fillRect(gx, gy, E.GATE.half * 2, E.GATE.hi - E.GATE.lo);
+    ctx.fillRect(gr.x, gr.y, gr.w, gr.h);
     ctx.globalAlpha = 1;
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 0.7;
-    ctx.strokeRect(gx, gy, E.GATE.half * 2, E.GATE.hi - E.GATE.lo);
+    ctx.strokeRect(gr.x, gr.y, gr.w, gr.h);
     ctx.save();
     ctx.translate(50, Y(E.POST_DY));
     if (end === 1) ctx.rotate(Math.PI);
@@ -2729,13 +2802,14 @@ function drawTable(ctx) {
     ctx.beginPath();
     ctx.arc(0, 0.2, 4.6, -Math.PI * 0.15, Math.PI * 1.35);
     ctx.stroke();
+    const ax = 4.6 * Math.cos(-Math.PI * 0.15);
+    const ay = 4.6 * Math.sin(-Math.PI * 0.15);
     ctx.beginPath();
-    ctx.moveTo(4.6 * Math.cos(-Math.PI * 0.15) - 1.6, 4.6 * Math.sin(-Math.PI * 0.15) - 0.6);
-    ctx.lineTo(4.6 * Math.cos(-Math.PI * 0.15), 4.6 * Math.sin(-Math.PI * 0.15) + 0.2);
-    ctx.lineTo(4.6 * Math.cos(-Math.PI * 0.15) + 1.2, 4.6 * Math.sin(-Math.PI * 0.15) - 1.4);
+    ctx.moveTo(ax - 1.6, ay - 0.6);
+    ctx.lineTo(ax, ay + 0.2);
+    ctx.lineTo(ax + 1.2, ay - 1.4);
     ctx.stroke();
     ctx.restore();
-    /* Abwurfecken der Verteidiger an ihrem Ende */
     for (const corner of [0, 1]) {
       const b = E.launchBox(defend, corner);
       ctx.save();
@@ -2749,7 +2823,6 @@ function drawTable(ctx) {
       ctx.restore();
     }
   }
-  /* Mittellinie */
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = 0.9;
   ctx.setLineDash([3, 2]);
@@ -2758,6 +2831,12 @@ function drawTable(ctx) {
   ctx.lineTo(E.W, E.MID);
   ctx.stroke();
   ctx.setLineDash([]);
+  /* Licht von oben: Mitte hell, Ränder dunkler */
+  const lg = ctx.createRadialGradient(50, E.MID, 10, 50, E.MID, E.L * 0.62);
+  lg.addColorStop(0, 'rgba(255, 245, 225, 0.10)');
+  lg.addColorStop(1, 'rgba(40, 20, 5, 0.28)');
+  ctx.fillStyle = lg;
+  ctx.fillRect(0, 0, E.W, E.L);
 }
 
 function createBoard(canvas, hooks) {
@@ -2771,13 +2850,17 @@ function createBoard(canvas, hooks) {
     ch: 0,
     flip: false,
     table: null,
-    active: null /* { team, box, cap: {x, y}, mine } */,
-    roll: null /* { team, path, t0, dur, hits, angle } */,
-    rest: [] /* liegende Korken nach dem Schuss */,
+    active: null /* { key, team, box, cap: {x, y}, mine } */,
+    roll: null,
+    rest: [],
     ghost: null,
     grab: null,
+    aim: null /* Pfeil beim Wischen: { dx, dy, d, t } */,
+    fx: [],
+    wob: {},
     sens: 1,
     raf: 0,
+    t0: performance.now(),
   };
 
   function resize() {
@@ -2793,34 +2876,43 @@ function createBoard(canvas, hooks) {
     canvas.style.width = cw + 'px';
     canvas.style.height = ch + 'px';
     S.dpr = dpr;
-    const pad = 6;
-    S.s = Math.min((cw - pad * 2) / E.W, (ch - pad * 2) / E.L);
+    /* Tisch so groß wie möglich: randlos in der Breite, oben und unten nur ein Hauch Luft */
+    S.s = Math.min((cw - 12) / E.W, (ch - 12) / E.L);
     S.ox = (cw - E.W * S.s) / 2;
     S.oy = (ch - E.L * S.s) / 2;
-    /* Tisch einmal vorzeichnen */
     const off = document.createElement('canvas');
     off.width = canvas.width;
     off.height = canvas.height;
     const o = off.getContext('2d');
-    o.setTransform(dpr * S.s, 0, 0, dpr * S.s, dpr * S.ox, dpr * S.oy);
+    /* rundherum die Rinne des Tischs: dunkles Holz, in das herunterfallende Korken rutschen */
+    o.fillStyle = '#3A2414';
+    o.fillRect(0, 0, off.width, off.height);
+    const rr = seeded(11);
+    for (let x = 0; x < off.width; x += 22 * dpr) {
+      o.fillStyle = `rgba(${rr() < 0.5 ? '255, 220, 170' : '0, 0, 0'}, ${(0.03 + rr() * 0.05).toFixed(3)})`;
+      o.fillRect(x, 0, 22 * dpr, off.height);
+    }
     o.save();
-    o.shadowColor = 'rgba(0, 0, 0, 0.45)';
-    o.shadowBlur = 14 * dpr;
-    o.shadowOffsetY = 4 * dpr;
+    o.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    o.shadowBlur = 16 * dpr;
+    o.shadowOffsetY = 3 * dpr;
     o.fillStyle = WOOD.edge;
-    o.fillRect(-1.2, -1.2, E.W + 2.4, E.L + 2.4);
+    o.fillRect(dpr * S.ox, dpr * S.oy, dpr * S.s * E.W, dpr * S.s * E.L);
     o.restore();
+    o.setTransform(dpr * S.s, 0, 0, dpr * S.s, dpr * S.ox, dpr * S.oy);
     o.save();
     o.beginPath();
     o.rect(0, 0, E.W, E.L);
     o.clip();
     drawTable(o);
     o.restore();
+    o.strokeStyle = WOOD.edge;
+    o.lineWidth = 1.2;
+    o.strokeRect(0, 0, E.W, E.L);
     S.table = off;
-    draw();
+    kick();
   }
 
-  /* Bildschirm (CSS-Pixel im Canvas) ↔ Matte */
   function toBoard(px, py) {
     let x = (px - S.ox) / S.s;
     let y = (py - S.oy) / S.s;
@@ -2838,27 +2930,43 @@ function createBoard(canvas, hooks) {
     return { x: S.ox + x * S.s, y: S.oy + y * S.s };
   }
 
-  function draw() {
+  /* ---------- Zeichnen ---------- */
+  function draw(now) {
     const d = S.dpr || 1;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (!S.table) return;
     if (S.flip) {
       ctx.setTransform(-1, 0, 0, -1, canvas.width, canvas.height);
-      ctx.drawImage(S.table, canvas.width - S.table.width, canvas.height - S.table.height);
+      ctx.drawImage(S.table, 0, 0);
     } else ctx.drawImage(S.table, 0, 0);
-    /* ab hier in Matten-Koordinaten */
     const sgn = S.flip ? -1 : 1;
     ctx.setTransform(d * S.s * sgn, 0, 0, d * S.s * sgn, S.flip ? canvas.width - d * S.ox : d * S.ox, S.flip ? canvas.height - d * S.oy : d * S.oy);
     ctx.save();
     ctx.beginPath();
     ctx.rect(-2, -2, E.W + 4, E.L + 4);
     ctx.clip();
-    /* Pfosten und Korken mit Schatten nach unten rechts auf dem Bildschirm, egal wie der Tisch gedreht ist */
-    for (const p of E.posts) drawPost(ctx, p, sgn);
-    /* letzter eigener Schuss als feine Spur */
-    if (S.ghost && S.ghost.length > 1) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    /* aufleuchtende Felder */
+    for (const f of S.fx) {
+      if (f.type !== 'zone') continue;
+      const k = (now - f.t0) / f.dur;
+      const a = Math.max(0, Math.sin(Math.min(1, k) * Math.PI)) * 0.75;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = TEAM[f.team].main;
+      if (f.kind === 'gate') {
+        const gr = gateRect(f.end);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(gr.x, gr.y, gr.w, gr.h);
+      } else {
+        fieldPath(ctx, f.end, f.field);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    /* Spur des letzten eigenen Schusses */
+    if (S.ghost && S.ghost.length > 1 && S.active && S.active.mine) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
       ctx.lineWidth = 0.5;
       ctx.setLineDash([0.8, 1.6]);
       ctx.beginPath();
@@ -2866,80 +2974,176 @@ function createBoard(canvas, hooks) {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    /* Pfosten (wackeln nach einem Treffer) */
+    E.posts.forEach((p, i) => {
+      const w = S.wob[i];
+      let off = null;
+      if (w) {
+        const t = (now - w.t0) / 1000;
+        if (t > 0.6) delete S.wob[i];
+        else {
+          const amp = Math.min(1.2, w.v / 120) * Math.exp(-t * 7);
+          off = { x: Math.sin(t * 55) * amp * w.nx, y: Math.sin(t * 55) * amp * w.ny };
+        }
+      }
+      drawPost(ctx, p, sgn, off);
+    });
+    /* eigene Ecke */
     if (S.active && !S.roll) {
       const b = S.active.box;
-      ctx.fillStyle = S.active.mine ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.12)';
+      const pulse = S.active.mine ? 0.22 + 0.1 * Math.sin(now / 300) : 0.1;
+      ctx.fillStyle = `rgba(255, 255, 255, ${pulse.toFixed(3)})`;
       ctx.fillRect(b.x0 - E.R, b.y0 - E.R, b.x1 - b.x0 + 2 * E.R, b.y1 - b.y0 + 2 * E.R);
     }
+    /* Staubringe */
+    for (const f of S.fx) {
+      if (f.type !== 'ring') continue;
+      const k = (now - f.t0) / f.dur;
+      ctx.strokeStyle = `rgba(255, 250, 235, ${(0.7 * (1 - k)).toFixed(3)})`;
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, E.R + k * 7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     for (const c of S.rest) drawCap(ctx, c.x, c.y, c.team, c.angle, 1, c.alpha, sgn);
-    if (S.roll) {
+    if (S.roll && S.roll.pos) {
       const r = S.roll;
+      /* Spur hinter dem rutschenden Korken */
+      const i = r.idx;
+      const from = Math.max(0, i - 14);
+      for (let k = from; k < i; k++) {
+        const a = r.path[k];
+        const b = r.path[k + 1];
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(((k - from) / 14) * 0.35).toFixed(3)})`;
+        ctx.lineWidth = E.R * 1.1 * ((k - from) / 14);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        ctx.stroke();
+      }
       const p = r.pos;
-      if (p) drawCap(ctx, p.x, p.y, r.team, p.angle, p.scale, p.alpha, sgn);
+      drawCap(ctx, p.x, p.y, r.team, p.angle, p.scale, p.alpha, sgn, p.lift);
     } else if (S.active) {
       const c = S.active.cap;
-      drawCap(ctx, c.x, c.y, S.active.team, c.angle || 0, S.grab ? 1.12 : 1, 1, sgn);
+      const breathe = S.active.mine && !S.grab ? 1 + 0.05 * Math.sin(now / 220) : S.grab ? 1.12 : 1;
+      drawCap(ctx, c.x, c.y, S.active.team, c.angle || 0, breathe, 1, sgn);
+      /* Pfeil beim Wischen: Richtung und Weite */
+      if (S.aim && now - S.aim.t < 450) {
+        const k = 1 - Math.max(0, now - S.aim.t - 150) / 300;
+        const len = Math.min(70, S.aim.d * 0.45);
+        const ex = c.x + S.aim.dx * len;
+        const ey = c.y + S.aim.dy * len;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, k);
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(c.x + S.aim.dx * 5, c.y + S.aim.dy * 5);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+        const nx = -S.aim.dy;
+        const ny = S.aim.dx;
+        ctx.beginPath();
+        ctx.moveTo(ex + S.aim.dx * 2.5, ey + S.aim.dy * 2.5);
+        ctx.lineTo(ex - S.aim.dx * 1.5 + nx * 2, ey - S.aim.dy * 1.5 + ny * 2);
+        ctx.lineTo(ex - S.aim.dx * 1.5 - nx * 2, ey - S.aim.dy * 1.5 - ny * 2);
+        ctx.closePath();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    /* Konfetti */
+    for (const f of S.fx) {
+      if (f.type !== 'confetti') continue;
+      const t = (now - f.t0) / 1000;
+      for (const p of f.parts) {
+        const x = p.x + p.vx * t;
+        const y = p.y + p.vy * t + 40 * t * t;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(p.r + t * p.w);
+        ctx.globalAlpha = Math.max(0, 1 - t / 2.2);
+        ctx.fillStyle = p.c;
+        ctx.fillRect(-1.2, -0.6, 2.4, 1.2);
+        ctx.restore();
+      }
     }
     ctx.restore();
+  }
+
+  /* eine Schleife für alles, was sich bewegt; sie schläft, wenn nichts los ist */
+  function loop() {
+    S.raf = 0;
+    const now = performance.now();
+    if (S.roll) stepRoll(now);
+    S.fx = S.fx.filter((f) => now - f.t0 < f.dur);
+    draw(now);
+    const idle = !S.roll && !S.fx.length && !(S.active && S.active.mine) && !S.aim && !Object.keys(S.wob).length;
+    if (!idle) S.raf = requestAnimationFrame(loop);
+  }
+  function kick() {
+    if (!S.raf) S.raf = requestAnimationFrame(loop);
   }
 
   /* ---------- Schuss abspielen ---------- */
   function play(shot, team, done) {
     const sim = E.simulate(shot.x, shot.y, shot.vx, shot.vy);
-    const path = sim.path;
-    const dur = Math.max(0.05, (path.length - 1) / 60);
     const speed0 = Math.sqrt(shot.vx * shot.vx + shot.vy * shot.vy);
-    S.roll = { team, path, t0: performance.now(), dur, hits: sim.hits.slice(), angle: 0, spin: (speed0 / 40) * (shot.vx >= 0 ? 1 : -1), out: sim.out, done, last: 0 };
+    S.roll = { team, path: sim.path, t0: performance.now(), dur: Math.max(0.05, (sim.path.length - 1) / 60), hits: sim.hits.slice(), angle: 0, spin: (speed0 / 40) * (shot.vx >= 0 ? 1 : -1), out: sim.out, done, idx: 0 };
     S.active = null;
     S.rest = [];
-    tick();
+    S.aim = null;
+    kick();
     return sim;
   }
 
-  function tick() {
-    cancelAnimationFrame(S.raf);
+  function stepRoll(now) {
     const r = S.roll;
-    if (!r) {
-      draw();
-      return;
-    }
-    const now = performance.now();
     const el = (now - r.t0) / 1000;
     const f = Math.min(r.path.length - 1, el * 60);
     const i = Math.floor(f);
     const a = r.path[i];
     const b = r.path[Math.min(i + 1, r.path.length - 1)];
     const fr = f - i;
+    r.idx = i;
     const x = a[0] + (b[0] - a[0]) * fr;
     const y = a[1] + (b[1] - a[1]) * fr;
-    /* Drehung: schnell am Anfang, mit dem Tempo abklingend */
     const left = Math.max(0, 1 - el / Math.max(0.2, r.dur));
     r.angle += r.spin * left * 0.016;
     while (r.hits.length && r.hits[0].i <= i + 1) {
       const h = r.hits.shift();
+      const p = E.posts[h.post];
+      const dx = p.x - x;
+      const dy = p.y - y;
+      const dl = Math.hypot(dx, dy) || 1;
+      S.wob[h.post] = { t0: now, v: h.v, nx: dx / dl, ny: dy / dl };
       if (hooks.onHit) hooks.onHit(h.v);
       r.spin = -r.spin * 0.7;
     }
     let scale = 1;
     let alpha = 1;
+    /* am Anfang hebt der Korken kurz ab: Schnipp */
+    const lift = Math.max(0, 0.6 - el * 3);
     const doneMove = el >= r.dur;
     if (r.out && doneMove) {
-      /* fällt vom Tisch */
       const k = Math.min(1, (el - r.dur) / 0.35);
       scale = 1 - 0.45 * k;
       alpha = 1 - k;
     }
-    r.pos = { x, y, angle: r.angle, scale, alpha };
-    draw();
+    r.pos = { x, y, angle: r.angle, scale: scale * (1 + lift * 0.15), alpha, lift };
     if (doneMove && (!r.out || el >= r.dur + 0.35)) {
       const end = r.path[r.path.length - 1];
-      if (!r.out) S.rest = [{ x: end[0], y: end[1], team: r.team, angle: r.angle, alpha: 1 }];
+      if (!r.out) {
+        S.rest = [{ x: end[0], y: end[1], team: r.team, angle: r.angle, alpha: 1 }];
+        S.fx.push({ type: 'ring', x: end[0], y: end[1], t0: now, dur: 450 });
+      }
+      const done = r.done;
       S.roll = null;
-      draw();
-      if (r.done) r.done({ x: end[0], y: end[1], out: r.out });
-      return;
+      if (done) done({ x: end[0], y: end[1], out: r.out });
     }
-    S.raf = requestAnimationFrame(tick);
   }
 
   /* ---------- Wisch-Geste ---------- */
@@ -2951,14 +3155,46 @@ function createBoard(canvas, hooks) {
     return { x: Math.min(b.x1, Math.max(b.x0, x)), y: Math.min(b.y1, Math.max(b.y0, y)) };
   }
 
+  /* Tempo und Richtung der letzten Bewegung (px je ms) */
+  function fingerVelocity(samples) {
+    const last = samples[samples.length - 1];
+    let first = samples[0];
+    for (let i = samples.length - 2; i >= 0; i--) {
+      first = samples[i];
+      if (last.t - samples[i].t >= FLICK.window) break;
+    }
+    const dt = last.t - first.t;
+    if (dt < 6) return { vx: 0, vy: 0, sp: 0 };
+    const vx = (last.px - first.px) / dt;
+    const vy = (last.py - first.py) / dt;
+    return { vx, vy, sp: Math.hypot(vx, vy) };
+  }
+
+  /* Wisch auf dem Bildschirm → Richtung und Weite auf dem Tisch */
+  function flickToShot(v) {
+    let dx = v.vx;
+    let dy = v.vy;
+    if (S.flip) {
+      dx = -dx;
+      dy = -dy;
+    }
+    const forward = S.active.team === 0 ? -dy : dy;
+    const f = v.sp * S.sens;
+    if (v.sp < FLICK.minSpeed || forward < v.sp * 0.3) return null;
+    const dist = Math.min(FLICK.maxDist, Math.max(8, FLICK.A + FLICK.B * Math.log(f)));
+    const speed = Math.sqrt(2 * E.DECEL * dist);
+    return { ux: dx / v.sp, uy: dy / v.sp, dist, speed };
+  }
+
   canvas.addEventListener('pointerdown', (ev) => {
     if (!S.active || !S.active.mine || S.roll || S.grab) return;
     const p = pt(ev);
     const m = toBoard(p.px, p.py);
     const c = S.active.cap;
-    const d = Math.hypot(m.x - c.x, m.y - c.y);
-    /* großzügig: der Finger darf den Korken auch knapp verfehlen */
-    if (d > Math.max(E.R * 4, 26 / S.s)) {
+    const onCap = Math.hypot(m.x - c.x, m.y - c.y) <= Math.max(E.R * 3.5, 24 / S.s);
+    /* Wischen geht überall in der eigenen Hälfte */
+    const ownHalf = E.dyOwn(S.active.team, m.y) <= E.MID + 10;
+    if (!onCap && !ownHalf) {
       if (hooks.onMissGrab) hooks.onMissGrab();
       return;
     }
@@ -2966,9 +3202,9 @@ function createBoard(canvas, hooks) {
     try {
       canvas.setPointerCapture(ev.pointerId);
     } catch (e) {}
-    S.grab = { id: ev.pointerId, off: { x: c.x - m.x, y: c.y - m.y }, samples: [p], start: p };
+    S.grab = { id: ev.pointerId, onCap, off: { x: c.x - m.x, y: c.y - m.y }, samples: [p], start: p };
     if (hooks.onGrab) hooks.onGrab();
-    draw();
+    kick();
   });
 
   canvas.addEventListener('pointermove', (ev) => {
@@ -2977,74 +3213,55 @@ function createBoard(canvas, hooks) {
     ev.preventDefault();
     const list = typeof ev.getCoalescedEvents === 'function' ? ev.getCoalescedEvents() : [];
     for (const e2 of list.length ? list : [ev]) g.samples.push(pt(e2));
-    if (g.samples.length > 60) g.samples.splice(0, g.samples.length - 60);
+    if (g.samples.length > 80) g.samples.splice(0, g.samples.length - 80);
     const p = g.samples[g.samples.length - 1];
-    const m = toBoard(p.px, p.py);
-    const c = clampBox(S.active.box, m.x + g.off.x, m.y + g.off.y);
-    S.active.cap.x = c.x;
-    S.active.cap.y = c.y;
-    draw();
+    if (g.onCap) {
+      const m = toBoard(p.px, p.py);
+      const c = clampBox(S.active.box, m.x + g.off.x, m.y + g.off.y);
+      S.active.cap.x = c.x;
+      S.active.cap.y = c.y;
+    }
+    /* Pfeil zeigt schon beim Wischen, wohin und wie weit */
+    const sh = flickToShot(fingerVelocity(g.samples));
+    S.aim = sh ? { dx: sh.ux, dy: sh.uy, d: sh.dist, t: performance.now() } : S.aim;
     if (Math.hypot(p.px - g.start.px, p.py - g.start.py) > FLICK.maxTravel) release(true);
   });
 
   const up = (ev) => {
     if (!S.grab || ev.pointerId !== S.grab.id) return;
-    /* Das Loslassen selbst zählt nur, wenn sich der Finger dabei noch bewegt hat */
     const p = pt(ev);
     const last = S.grab.samples[S.grab.samples.length - 1];
     if (p.px !== last.px || p.py !== last.py) S.grab.samples.push(p);
     S.grab.upAt = p.t;
-    release(ev.type === 'pointerup');
+    release(true);
   };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', (ev) => {
     if (!S.grab || ev.pointerId !== S.grab.id) return;
     S.grab = null;
-    draw();
+    S.aim = null;
+    kick();
   });
-
-  /* Tempo der letzten Fingerbewegung (px je ms), gemessen über ein kurzes Fenster */
-  function fingerVelocity(samples) {
-    const last = samples[samples.length - 1];
-    let first = null;
-    for (let i = samples.length - 2; i >= 0; i--) {
-      first = samples[i];
-      if (last.t - samples[i].t >= FLICK.window) break;
-    }
-    if (!first || last.t - first.t < 8) {
-      if (samples.length >= 2) first = samples[0];
-      else return { vx: 0, vy: 0, sp: 0 };
-    }
-    const dt = Math.max(8, last.t - first.t);
-    const vx = (last.px - first.px) / dt;
-    const vy = (last.py - first.py) / dt;
-    return { vx, vy, sp: Math.hypot(vx, vy) };
-  }
 
   function release(fire) {
     const g = S.grab;
     S.grab = null;
     if (!g || !S.active) return;
     let v = fingerVelocity(g.samples);
-    /* Finger stand vor dem Loslassen still: kein Schnipp */
     const lastMove = g.samples[g.samples.length - 1];
-    if (g.upAt && g.upAt - lastMove.t > 60) v = { vx: 0, vy: 0, sp: 0 };
-    /* Richtung auf dem Bildschirm → Matte */
-    let dx = v.vx;
-    let dy = v.vy;
-    if (S.flip) {
-      dx = -dx;
-      dy = -dy;
-    }
-    const forward = S.active.team === 0 ? -dy : dy;
-    if (!fire || v.sp < FLICK.minSpeed || forward < v.sp * 0.25) {
-      /* nur verschoben, kein Schuss */
-      draw();
-      if (hooks.onPlace) hooks.onPlace(v.sp >= FLICK.minSpeed && forward < v.sp * 0.25);
+    /* Finger stand vor dem Loslassen still: kein Schnipp */
+    if (g.upAt && g.upAt - lastMove.t > 70) v = { vx: 0, vy: 0, sp: 0 };
+    const sh = fire ? flickToShot(v) : null;
+    if (globalThis.__SD_DEBUG) globalThis.__SD_DEBUG.push({ n: g.samples.length, sp: v.sp, dt: lastMove.t - g.samples[0].t, upGap: g.upAt - lastMove.t });
+    if (!sh) {
+      S.aim = null;
+      kick();
+      const travel = Math.hypot(lastMove.px - g.start.px, lastMove.py - g.start.py);
+      if (hooks.onPlace) hooks.onPlace(g.onCap && travel > 4 ? 'moved' : v.sp >= FLICK.minSpeed ? 'backward' : 'slow');
       return;
     }
-    const speed = FLICK.K * S.sens * Math.pow(v.sp, FLICK.exp);
-    const shot = { x: S.active.cap.x, y: S.active.cap.y, vx: (dx / v.sp) * speed, vy: (dy / v.sp) * speed };
+    S.aim = { dx: sh.ux, dy: sh.uy, d: sh.dist, t: performance.now() };
+    const shot = { x: S.active.cap.x, y: S.active.cap.y, vx: sh.ux * sh.speed, vy: sh.uy * sh.speed };
     if (hooks.onShot) hooks.onShot(shot);
   }
 
@@ -3052,7 +3269,6 @@ function createBoard(canvas, hooks) {
 
   return {
     resize,
-    draw,
     play,
     toScreen,
     get rolling() {
@@ -3061,39 +3277,51 @@ function createBoard(canvas, hooks) {
     setFlip(f) {
       if (S.flip === !!f) return;
       S.flip = !!f;
-      draw();
+      kick();
     },
     setSens(k) {
       S.sens = k;
     },
     setGhost(path) {
       S.ghost = path;
-      draw();
+      kick();
     },
-    /* Wer ist dran, und darf ich schnippen? Behält die Position, solange es derselbe Schuss ist. */
     setActive(a) {
       if (!a) {
         S.active = null;
         S.grab = null;
-        draw();
+        kick();
         return;
       }
       if (S.active && S.active.key === a.key) {
         S.active.mine = a.mine;
-        draw();
+        kick();
         return;
       }
       S.active = { key: a.key, team: a.team, box: a.box, cap: { x: a.spot.x, y: a.spot.y }, mine: a.mine };
       S.grab = null;
-      draw();
-    },
-    setRest(list) {
-      S.rest = list || [];
-      draw();
+      S.aim = null;
+      kick();
     },
     clearRest() {
       S.rest = [];
-      draw();
+      kick();
+    },
+    /* Feld leuchtet auf, in dem der Korken liegt */
+    flashZone(team, x, y) {
+      const z = E.zoneAt(team, x, y);
+      const end = team === 0 ? 0 : 1;
+      if (z.kind === 'gate') S.fx.push({ type: 'zone', kind: 'gate', end, team, t0: performance.now(), dur: 900 });
+      else if (z.kind === 'field') S.fx.push({ type: 'zone', kind: 'field', end, team, field: E.FIELDS.find((f) => f.v === z.v), t0: performance.now(), dur: 800 });
+      kick();
+    },
+    confetti() {
+      const rnd = seeded(Date.now() & 0xffff);
+      const cols = ['#FF5E3A', '#18B7A8', '#FFD166', '#FFFFFF', '#8EC5FF'];
+      const parts = [];
+      for (let i = 0; i < 90; i++) parts.push({ x: 50 + (rnd() - 0.5) * 30, y: E.MID, vx: (rnd() - 0.5) * 120, vy: -40 - rnd() * 90, r: rnd() * 6, w: (rnd() - 0.5) * 20, c: cols[i % cols.length] });
+      S.fx.push({ type: 'confetti', parts, t0: performance.now(), dur: 2300 });
+      kick();
     },
   };
 }
@@ -6825,7 +7053,7 @@ const Net = require('./net.js');
 const QR = require('../vendor/qrcode.js');
 
 const APP = 'Schnippduell';
-const VERSION = '1.0';
+const VERSION = '1.1';
 const REACTIONS = ['😂', '👏', '😱', '🙈', '😤', '🔥', 'Autsch', 'Danke'];
 /* Angaben für Impressum und Datenschutz, beim Bauen aus legal.json eingesetzt */
 const LEGAL = {"name":"Sebastian Straub","street":"Enzianweg 1","city":"89269 Vöhringen","email":"seba.straub99@gmail.com","phone":""};
@@ -6912,6 +7140,7 @@ const S = {
   sheet: null,
   ghosts: {},
   baseSet: false,
+  banK: '',
   animK: -1,
   rolledK: -1,
   shownK: -1,
@@ -7116,6 +7345,7 @@ function leaveSession(leaveRoom) {
   S.ghosts = {};
   S.baseSet = false;
   S.animK = S.rolledK = S.shownK = S.restK = -1;
+  S.banK = '';
   S.pending = null;
   $('rxPal').hidden = true;
   $('gScore').innerHTML = '';
@@ -7796,12 +8026,13 @@ function ensureBoard() {
       sound.unlock();
       $('hint').hidden = true;
     },
-    onPlace: (backward) => {
-      if (backward) toast('Nach vorn schnippen, Richtung Gegner.');
+    onPlace: (why) => {
+      if (why === 'backward') toast('Nach vorn wischen, Richtung Gegner.');
+      else if (why === 'slow') toast('Zügig nach vorn wischen, dann fliegt der Korken.');
     },
     onMissGrab: () => {
       const g = S.game;
-      if (g && myTurn(g)) toast('Leg den Finger direkt auf deinen Korken.');
+      if (g && myTurn(g)) toast('Wisch in deiner Hälfte nach vorn.');
     },
     onHit: (v) => sound.tock(v),
   });
@@ -7875,7 +8106,7 @@ function renderGame() {
     board.setActive(null);
     $('hint').hidden = true;
   } else $('hint').hidden = true;
-  renderStatus(g);
+  renderTurnBanner(g);
   const rx = $('gRx');
   rx.hidden = !S.room;
   if (!rx.firstChild) rx.innerHTML = ICON.smile;
@@ -7892,23 +8123,33 @@ function renderGame() {
   autopilot();
 }
 
+/* Der Stand ändert sich erst, wenn der Korken liegt und das Ergebnis gezeigt wird */
+function shownScores(g) {
+  return g.last && S.shownK !== g.last.k ? g.last.before : g.scores;
+}
+
 function renderScore(g) {
   const box = $('gScore');
-  const turnTeam = g.phase === 'aim' ? E.teamOf(g.turn) : -1;
-  const key = JSON.stringify([g.scores, turnTeam, g.target, g.seats.map((s) => s.name), g.me, g.winner]);
+  const rolling = g.last && S.shownK !== g.last.k;
+  const turnTeam = rolling ? g.last.team : g.phase === 'aim' ? E.teamOf(g.turn) : -1;
+  const sc = shownScores(g);
+  const key = JSON.stringify([sc, turnTeam, g.target, g.seats.map((s) => s.name), g.me, g.phase === 'end' && !rolling ? g.winner : -1]);
   if (box._k === key) return;
   const before = box._scores;
   box._k = key;
-  box._scores = g.scores.slice();
+  box._scores = sc.slice();
   box.innerHTML = '';
   [0, 1].forEach((t) => {
-    const d = el('div', 'team t' + t + (turnTeam === t ? ' on' : '') + (g.winner === t ? ' won' : ''));
+    const d = el('div', 'team t' + t + (turnTeam === t ? ' on' : '') + (g.phase === 'end' && !rolling && g.winner === t ? ' won' : ''));
     d.dataset.team = t;
     const cap = el('span', 'tcap');
     cap.innerHTML = capSVG(t);
     const txt = el('span', 'tname', teamLabel(g, t));
-    const num = el('b', 'tnum', String(g.scores[t]));
-    if (before && before[t] !== g.scores[t]) num.classList.add(g.scores[t] > before[t] ? 'up' : 'down');
+    const num = el('b', 'tnum', String(sc[t]));
+    if (before && before[t] !== sc[t]) {
+      num.classList.add(sc[t] > before[t] ? 'up' : 'down');
+      countTo(num, before[t], sc[t]);
+    }
     d.append(cap, txt, num);
     if (g.n === 4) d.setAttribute('title', teamMembers(g, t));
     box.appendChild(d);
@@ -7916,18 +8157,37 @@ function renderScore(g) {
   });
 }
 
-function renderStatus(g) {
-  let text;
-  if (g.phase === 'end') text = g.winner >= 0 ? `${teamLabel(g, g.winner)} ${g.n === 2 && g.winner === E.teamOf(g.me) && !isLocal() ? 'gewinnst' : 'gewinnt'}!` : 'Partie vorbei';
-  else if (g.phase === 'roll' || board.rolling) text = '';
-  else if (myTurn(g)) {
-    const cur = E.current(g);
-    const side = cur.corner === 0 ? 'links' : 'rechts';
-    text = isLocal() ? `${g.seats[g.turn].name} ist dran, Ecke ${side}` : `Du bist dran, Ecke ${side}`;
-  } else text = `${nameOf(g, g.turn)} zielt …`;
-  const st = $('gStatus');
-  if (st.textContent !== text) st.textContent = text;
-  $('gStatusBar').classList.toggle('myturn', myTurn(g));
+/* Zahl zählt hoch oder runter, statt zu springen */
+function countTo(node, from, to) {
+  if (REDUCED || from === to) return;
+  const t0 = performance.now();
+  const dur = Math.min(700, 120 + Math.abs(to - from) * 60);
+  node.textContent = String(from);
+  const stepF = () => {
+    const k = Math.min(1, (performance.now() - t0) / dur);
+    node.textContent = String(Math.round(from + (to - from) * k));
+    if (k < 1) requestAnimationFrame(stepF);
+  };
+  requestAnimationFrame(stepF);
+}
+
+/* Wer ist dran? Kurz groß über dem Tisch einblenden */
+function renderTurnBanner(g) {
+  const ban = $('turnBan');
+  const show = g.phase === 'aim' && !board.rolling && S.shownK === (g.last ? g.last.k : -1);
+  const key = show ? 'k' + g.k : '';
+  if (!show || S.banK === key) return;
+  S.banK = key;
+  const mine = myTurn(g);
+  const cur = E.current(g);
+  const who = isLocal() ? g.seats[g.turn].name + ' ist dran' : mine ? 'Du bist dran' : nameOf(g, g.turn) + ' ist dran';
+  ban.className = 'turnban t' + cur.team;
+  ban.innerHTML = `<b>${esc(who)}</b><span>Ecke ${cur.corner === 0 ? 'links' : 'rechts'}</span>`;
+  ban.hidden = false;
+  void ban.offsetWidth;
+  ban.classList.add('show');
+  clearTimeout(renderTurnBanner.t);
+  renderTurnBanner.t = setTimeout(() => (ban.hidden = true), 1500);
 }
 
 /* Ergebnis eines Schusses als Schriftzug über dem Tisch */
@@ -7935,9 +8195,13 @@ function resultText(g, L2) {
   const r = L2.res;
   const who = nameOf(g, L2.seat);
   const opp = teamLabel(g, 1 - L2.team);
-  if (r.kind === 'field') return { big: '+' + r.pts, small: `für ${teamLabel(g, L2.team)}`, cls: 'good t' + L2.team };
-  if (r.kind === 'gate') return { big: 'Volltreffer!', small: r.lost ? `${opp} fällt von ${r.lost} auf 0` : `${opp} steht schon auf 0`, cls: 'gate t' + L2.team };
-  if (r.kind === 'short') return { big: 'Zu kurz', small: `+1 für ${opp}`, cls: 'bad' };
+  /* „für dich“ statt „für Du“, „du fällst“ statt „Du fällt“ */
+  const meTeam = (t) => g.n === 2 && !isLocal() && g.me >= 0 && E.teamOf(g.me) === t;
+  const fuer = (t) => (meTeam(t) ? 'dich' : teamLabel(g, t));
+  const oppT = 1 - L2.team;
+  if (r.kind === 'field') return { big: '+' + r.pts, small: `für ${fuer(L2.team)}`, cls: 'good t' + L2.team };
+  if (r.kind === 'gate') return { big: 'Volltreffer!', small: meTeam(oppT) ? (r.lost ? `Du fällst von ${r.lost} auf 0` : 'Du stehst schon auf 0') : r.lost ? `${opp} fällt von ${r.lost} auf 0` : `${opp} steht schon auf 0`, cls: 'gate t' + L2.team };
+  if (r.kind === 'short') return { big: 'Zu kurz', small: `+1 für ${fuer(oppT)}`, cls: 'bad' };
   if (r.kind === 'out') return { big: 'Runter!', small: `${who} schnippt zu fest`, cls: 'bad' };
   return { big: 'Daneben', small: 'kein Punkt', cls: 'meh' };
 }
@@ -7956,9 +8220,18 @@ function showResult(g, L2) {
   pop.classList.add('show');
   clearTimeout(showResult.t);
   showResult.t = setTimeout(() => (pop.hidden = true), 1500);
-  if (L2.res.kind === 'gate') sound.fanfare();
-  else if (L2.res.kind === 'field') sound.score(L2.res.pts);
+  if (L2.res.kind === 'gate' || L2.res.kind === 'field') board.flashZone(L2.team, e2.x, e2.y);
+  if (L2.res.kind === 'gate') {
+    sound.fanfare();
+    const wrapEl = $('boardWrap');
+    wrapEl.classList.remove('shake');
+    void wrapEl.offsetWidth;
+    wrapEl.classList.add('shake');
+    if (navigator.vibrate) navigator.vibrate([30, 40, 60]);
+  } else if (L2.res.kind === 'field') sound.score(L2.res.pts);
+  else if (L2.res.kind === 'out' || L2.res.kind === 'short') sound.dud();
   if (L2.seat === g.me || isLocal()) S.flicked = true;
+  renderScore(g);
 }
 
 /* ---------- Ende ---------- */
@@ -7991,6 +8264,7 @@ function openEnd(g) {
   const w = el('div', 'stack');
   const t = g.winner;
   const mineWon = !isLocal() && g.me >= 0 && E.teamOf(g.me) === t;
+  if (mineWon || isLocal()) board.confetti();
   w.appendChild(el('p', 'lede big', g.n === 2 ? `${teamLabel(g, t)} ${mineWon ? 'gewinnst' : 'gewinnt'} ${g.scores[t]} zu ${g.scores[1 - t]}.` : `Team ${TEAM[t].name} gewinnt ${g.scores[t]} zu ${g.scores[1 - t]}: ${teamMembers(g, t)}.`));
   if (S.room && S.room.nr) w.appendChild(el('p', 'hint', `Das war Partie Nr. ${fmtNum(S.room.nr)} mit Freunden, über alle Tische gezählt.`));
   const head = el('div', 'reshead');
@@ -8086,6 +8360,10 @@ const sound = (() => {
       if (!on()) return;
       for (let i = 0; i < p; i++) tone(660 + i * 220, 0.12, 'triangle', 0.12, i * 0.09);
     },
+    dud() {
+      if (!on()) return;
+      tone(180, 0.18, 'sine', 0.12);
+    },
     fanfare() {
       if (!on()) return;
       [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'triangle', 0.14, i * 0.09));
@@ -8119,7 +8397,7 @@ function showReaction(g, seat, k) {
   const b = el('span', 'bubble ' + (word ? 'word' : 'emo'), label);
   let host;
   if (seat === g.me) {
-    host = $('gStatusBar');
+    host = $('gScore');
     b.classList.add('self');
   } else host = $('gScore').querySelector(`.team[data-team="${seat % 2}"]`);
   if (!host) return;
@@ -8362,9 +8640,7 @@ function init() {
   $('hImp').hidden = $('hDs').hidden = !hasLegal();
   $('hImp').onclick = () => openImpressum();
   $('hDs').onclick = () => openPrivacy();
-  $('gStatusBar').addEventListener('click', (ev) => {
-    if (ev.target.closest('.rx')) toggleReactions();
-  });
+  $('gRx').addEventListener('click', () => toggleReactions());
   document.addEventListener('click', (ev) => {
     if (!$('rxPal').hidden && !ev.target.closest('.rxpal') && !ev.target.closest('.rx')) toggleReactions(false);
   });

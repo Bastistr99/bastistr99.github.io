@@ -1667,6 +1667,36 @@ button.qr {
   transform: translateY(1px);
 }
 
+/* 1.2: Etappe antippen erklärt sie */
+button.goal {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  font: inherit;
+  color: var(--ink2);
+}
+button.goal em {
+  color: var(--flut);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ggame .topmid span {
+  cursor: pointer;
+}
+.exrow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.exrow .card.lc {
+  --cw: 40px;
+}
+.layrow p {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
 </style>
 </head>
 <body>
@@ -7377,7 +7407,7 @@ const Net = require('./net.js');
 const QR = require('../vendor/qrcode.js');
 
 const APP = 'Gipfelsturm';
-const VERSION = '1.0';
+const VERSION = '1.2';
 const REACTIONS = ['😂', '👏', '😱', '🙈', '😤', '🔥', 'Autsch', 'Danke'];
 /* Angaben für Impressum und Datenschutz, beim Bauen aus legal.json eingesetzt */
 const LEGAL = {"name":"Sebastian Straub","street":"Enzianweg 1","city":"89269 Vöhringen","email":"seba.straub99@gmail.com","phone":""};
@@ -8300,6 +8330,7 @@ function renderGame() {
   $('gTitle').textContent = title;
   $('gSub').textContent = me >= 0 && g.active[me] ? `Etappe ${stageNo(g, me)}: ${E.phaseText(E.phaseOf(g, me))}` : g.finalists ? 'Stechen um den Gipfel' : '';
   $('gRound').textContent = 'Runde ' + g.handNo;
+  $('gSub').onclick = () => S.game && S.game.me >= 0 && openPhase(S.game, S.game.me);
   renderRidge(g);
   renderTableau(g);
   renderPiles(g);
@@ -8424,7 +8455,6 @@ function renderTableau(g) {
   if (me < 0) order.sort((a, b) => a - b);
   const sel = S.sel;
   const targets = sel >= 0 && myTurn(g) && g.step === 'play' && g.done[me] ? E.hitOptions(viewAsG(g), me, sel) : null;
-  const need = me >= 0 && g.active[me] && !g.done[me] ? E.phaseNeed(g.hand, E.phaseOf(g, me).g).need : -1;
   box.innerHTML = '';
   box.style.setProperty('--rows', String(order.length));
   for (const p of order) {
@@ -8458,10 +8488,12 @@ function renderTableau(g) {
     const gs = el('div', 'pgroups');
     if (g.laid[p].length) g.laid[p].forEach((grp, gi) => gs.appendChild(groupChip(g, p, gi, grp, targets)));
     else if (g.active[p]) {
-      const ph = el('span', 'goal');
+      /* antippen: erklärt, was die Etappe verlangt */
+      const ph = el('button', 'goal');
+      ph.type = 'button';
       ph.appendChild(el('span', '', E.phaseText(E.phaseOf(g, p))));
-      if (p === me && need > 0) ph.appendChild(el('em', '', `fehlen noch ${need}`));
-      else if (p === me && need === 0) ph.appendChild(el('em', 'ready', 'kannst du auslegen'));
+      ph.appendChild(el('em', '', 'Was heißt das?'));
+      ph.onclick = () => openPhase(g, p);
       gs.appendChild(ph);
     } else gs.appendChild(el('span', 'goal', 'schaut beim Stechen zu'));
     row.appendChild(gs);
@@ -8546,14 +8578,19 @@ function renderActbar(g) {
   const me = g.me;
   const mine = myTurn(g) && g.step === 'play';
   const sel = S.sel;
-  const opts = mine && !g.done[me] ? E.layOptions(g.hand, E.phaseOf(g, me).g, 1) : [];
+  /* „Etappe auslegen“ steht immer da, solange die Etappe nicht liegt: Ob sie komplett ist, sieht man selbst */
+  const opts = mine && !g.done[me] ? [1] : [];
   let html = '';
+  /* Liegt die Etappe: Was ließe sich anlegen? */
+  const fits = mine && g.done[me] ? hittable(g) : [];
   if (mine) {
     if (opts.length) html += `<button class="btn primary lay" type="button">Etappe auslegen</button>`;
     if (sel >= 0) {
       const skip = E.isSkip(sel);
-      html += `<button class="btn ${opts.length ? '' : 'primary'} disc" type="button">${skip ? 'Aussetzen spielen' : cname(sel) + ' abwerfen'}</button>`;
-    } else if (!opts.length) html += `<span class="st">${g.done[me] ? 'Tipp eine Karte an: anlegen oder abwerfen' : 'Tipp die Karte an, die du abwerfen willst'}</span>`;
+      const selFits = fits.indexOf(sel) >= 0;
+      if (selFits) html += `<button class="btn primary hitone" type="button">Anlegen</button>`;
+      html += `<button class="btn ${opts.length || selFits ? '' : 'primary'} disc" type="button">${skip ? 'Aussetzen spielen' : selFits ? 'Abwerfen' : cname(sel) + ' abwerfen'}</button>`;
+    } else if (!opts.length) html += `<span class="st">Karte antippen: anlegen oder abwerfen</span>`;
   } else if (g.phase === 'play') {
     html += `<span class="st">${g.turn === me ? (g.step === 'draw' ? 'Zieh vom Stapel oder nimm die Ablage' : '') : esc(nameOf(g, g.turn)) + (g.step === 'draw' ? ' zieht' : ' spielt')}</span>`;
   } else html += '<span class="st"></span>';
@@ -8567,6 +8604,9 @@ function renderActbar(g) {
   if (lay) lay.onclick = () => openLay(g);
   const disc = bar.querySelector('.disc');
   if (disc) disc.onclick = () => discard(g, S.sel);
+  const one = bar.querySelector('.hitone');
+  if (one) one.onclick = () => hitSelected();
+
   bar.querySelector('.sort').onclick = () => {
     settings.sort = settings.sort === 'num' ? 'col' : 'num';
     saveSettings();
@@ -8575,6 +8615,34 @@ function renderActbar(g) {
     renderGame();
   };
   bar.classList.toggle('myturn', mine);
+}
+
+/* Karten auf meiner Hand, die gerade irgendwo passen (Joker zuletzt) */
+function hittable(g) {
+  if (!g || g.me < 0 || !g.done[g.me]) return [];
+  const G = viewAsG(g);
+  return g.hand.filter((c) => !E.isSkip(c) && E.hitOptions(G, g.me, c).length).sort((a, b) => E.isWild(a) - E.isWild(b));
+}
+
+/* gewählte Karte anlegen: ein Ziel direkt, mehrere zur Auswahl */
+function hitSelected() {
+  const g = S.game;
+  const c = S.sel;
+  if (!g || c < 0) return;
+  const opts = E.hitOptions(viewAsG(g), g.me, c);
+  const groups = [];
+  for (const o of opts) if (!groups.some((x) => x.owner === o.owner && x.g === o.g)) groups.push({ owner: o.owner, g: o.g });
+  if (groups.length <= 1) {
+    doHit(g, opts);
+    return;
+  }
+  const w = el('div', 'stack');
+  w.appendChild(el('p', 'lede', `Wo soll ${cname(c)} hin?`));
+  for (const x of groups) {
+    const grp = g.laid[x.owner][x.g];
+    w.appendChild(optBtn(`${x.owner === g.me ? 'Bei dir' : 'Bei ' + nameOf(g, x.owner)}: ${E.groupLabel(grp)}`, () => doHit(g, opts.filter((o) => o.owner === x.owner && o.g === x.g))));
+  }
+  openSheet('hit', 'Anlegen', w);
 }
 
 /* ---------- Hand ---------- */
@@ -8630,10 +8698,6 @@ function tapCard(g, id) {
     return;
   }
   S.sel = S.sel === id ? -1 : id;
-  if (S.sel >= 0 && g.done[g.me] && !E.isSkip(id)) {
-    const n = E.hitOptions(viewAsG(g), g.me, id).length;
-    if (!n) toast('Passt nirgends. Du kannst sie abwerfen.');
-  }
   renderGame();
 }
 
@@ -8707,7 +8771,7 @@ function openLay(g) {
   const spec = E.phaseOf(g, g.me).g;
   const opts = E.layOptions(g.hand, spec, 12);
   if (!opts.length) {
-    toast('Die Etappe ist noch nicht komplett.');
+    toast('Damit ist deine Etappe noch nicht komplett.');
     return;
   }
   let i = 0;
@@ -8721,7 +8785,16 @@ function openLay(g) {
     });
     if (o.fit) w.appendChild(el('p', 'hint', o.fit === 1 ? 'Danach kannst du noch eine Karte anlegen.' : `Danach kannst du noch ${o.fit} Karten anlegen.`));
     const foot = el('div', 'stack');
-    foot.appendChild(optBtn('Auslegen', () => play({ t: 'lay', groups: o.groups }), 'primary'));
+    foot.appendChild(
+      optBtn(
+        'Auslegen',
+        async () => {
+          await play({ t: 'lay', groups: o.groups });
+          if (S.game && S.game.phase === 'play' && S.game.done[S.game.me]) toast('Etappe liegt! Jetzt darfst du anlegen: Karte antippen, dann die Auslage.');
+        },
+        'primary'
+      )
+    );
     if (opts.length > 1)
       foot.appendChild(
         optBtn(`Andere Auswahl (${i + 1} von ${opts.length})`, () => {
@@ -8734,24 +8807,91 @@ function openLay(g) {
   draw();
 }
 
+/* Beispielkarte: Farbe (0..3) und Zahl */
+const ex = (col, n, copy) => col * 24 + (copy ? 12 : 0) + (n - 1);
+
+function exampleRow(ids, note) {
+  const r = el('div', 'exrow');
+  const cs = el('div', 'laycards');
+  for (const c of ids) cs.appendChild(cardEl(c, 'lc'));
+  r.appendChild(cs);
+  if (note) r.appendChild(el('span', 'hint', note));
+  return r;
+}
+
+/* Was passt an diese Auslage? Mit Beispielkarten, ohne zu verraten, was auf der eigenen Hand passt */
 function openGroup(g, owner, gi) {
+  g = S.game || g;
   const grp = g.laid[owner][gi];
+  if (!grp) return;
   const w = el('div', 'stack');
   w.appendChild(el('p', 'lede', `${owner === g.me ? 'Deine' : nameOf(g, owner) + 's'} Auslage: ${E.groupLabel(grp)}.`));
   const cs = el('div', 'laycards wrap');
   for (const c of grp.cards) cs.appendChild(cardEl(c, 'lc'));
   w.appendChild(cs);
-  let how = '';
-  if (grp.k === 'set') how = `Anlegen kann man jede ${grp.n} und Joker.`;
-  else if (grp.k === 'col') how = `Anlegen kann man jede Karte in ${E.COLOR_NAME[grp.c]} und Joker.`;
-  else if (grp.k === 'par') how = `Anlegen kann man jede ${E.PAR_NAME[grp.p]} Zahl und Joker.`;
-  else {
+  w.appendChild(el('span', 'label', 'Hier passt'));
+  let how;
+  let ids = [];
+  if (grp.k === 'set') {
+    how = `jede ${grp.n}, egal in welcher Farbe, und jeder Joker.`;
+    ids = [ex(0, grp.n), ex(3, grp.n), 96];
+  } else if (grp.k === 'col') {
+    how = `jede Karte in ${E.COLOR_NAME[grp.c]}, egal welche Zahl, und jeder Joker.`;
+    ids = [ex(grp.c, 3), ex(grp.c, 10), 96];
+  } else if (grp.k === 'par') {
+    how = `jede ${E.PAR_NAME[grp.p]} Zahl in jeder Farbe, und jeder Joker.`;
+    ids = grp.p === 0 ? [ex(0, 2), ex(2, 8), 96] : [ex(1, 3), ex(3, 11), 96];
+  } else {
     const d = E.STEP[grp.k];
-    const ends = [grp.lo - d >= 1 ? 'die ' + (grp.lo - d) : '', grp.hi + d <= 12 ? 'die ' + (grp.hi + d) : ''].filter(Boolean);
-    how = !ends.length ? 'Hier passt nichts mehr dran.' : `Anlegen kann man ${ends.join(' oder ')}${grp.k === 'crun' ? ' in ' + E.COLOR_NAME[grp.c] : ''} und Joker.`;
+    const nums = [grp.lo - d >= 1 ? grp.lo - d : 0, grp.hi + d <= 12 ? grp.hi + d : 0].filter(Boolean);
+    const col = grp.k === 'crun' ? grp.c : 1;
+    if (!nums.length) how = 'nichts mehr: Die Folge reicht von Rand zu Rand.';
+    else {
+      how = `${nums.map((n) => 'die ' + n).join(' oder ')}${grp.k === 'crun' ? ' in ' + E.COLOR_NAME[grp.c] : ', Farbe egal'}, und jeder Joker. Angelegt wird nur an den Enden${grp.k === 'step' ? ', im Abstand zwei' : ''}.`;
+      ids = nums.map((n, i) => ex(grp.k === 'crun' ? col : i ? 2 : 0, n)).concat([96]);
+    }
   }
-  w.appendChild(el('p', 'hint', how + (g.done[g.me] ? ' Wähl dafür in deiner Zug-Phase erst die Karte, dann die Auslage.' : ' Anlegen darfst du, sobald deine eigene Etappe ausliegt.')));
+  w.appendChild(el('p', '', how));
+  if (ids.length) w.appendChild(exampleRow(ids));
+  const sel = S.sel;
+  if (sel >= 0 && myTurn(g) && g.step === 'play' && g.done[g.me]) {
+    const fits = E.hitOptions(viewAsG(g), g.me, sel).filter((o) => o.owner === owner && o.g === gi);
+    if (fits.length) w.appendChild(optBtn(`${cname(sel)} hier anlegen`, () => doHit(g, fits), 'primary'));
+    else w.appendChild(el('p', 'banner', `${cname(sel)} passt hier nicht.`));
+  } else {
+    w.appendChild(el('p', 'hint', g.done[g.me] ? 'So legst du an: in deinem Zug erst die Karte antippen, dann die Auslage.' : 'Anlegen darfst du, sobald deine eigene Etappe ausliegt, auch bei den anderen.'));
+  }
   openSheet('grp', 'Auslage', w);
+}
+
+/* Was verlangt eine Etappe? Erklärung mit Beispielkarten */
+function specExample(s) {
+  const n = s.n;
+  if (s.k === 'set') return { text: `${n} Karten mit derselben Zahl, die Farbe ist egal.`, ids: [ex(0, 7), ex(1, 7), ex(2, 7), ex(3, 7), ex(0, 7, 1)].slice(0, n) };
+  if (s.k === 'run') return { text: `${n} Zahlen direkt hintereinander, die Farbe ist egal.`, ids: Array.from({ length: n }, (_, i) => ex(i % 4, 3 + i)) };
+  if (s.k === 'step') return { text: `${n} Zahlen im Abstand zwei, also jede zweite Zahl. Die Farbe ist egal. Auch mit geraden Zahlen, etwa 2 4 6 …`, ids: Array.from({ length: n }, (_, i) => ex((i + 1) % 4, 3 + 2 * i)) };
+  if (s.k === 'crun') return { text: `${n} Zahlen direkt hintereinander, alle in derselben Farbe.`, ids: Array.from({ length: n }, (_, i) => ex(1, 6 + i)) };
+  if (s.k === 'par') return { text: `${n} Karten mit lauter geraden Zahlen (2, 4, 6 …) oder lauter ungeraden (1, 3, 5 …). Die Farbe ist egal, Zahlen dürfen sich wiederholen.`, ids: [ex(0, 2), ex(1, 4), ex(2, 4), ex(3, 6), ex(0, 8), ex(1, 10), ex(2, 12), ex(3, 2), ex(0, 6)].slice(0, n) };
+  return { text: `${n} Karten in derselben Farbe, die Zahlen sind egal.`, ids: [1, 4, 6, 8, 9, 10, 11].slice(0, n).map((x) => ex(0, x + 1)) };
+}
+
+function openPhase(g, p) {
+  g = S.game || g;
+  const ph = E.phaseOf(g, p);
+  const w = el('div', 'stack');
+  w.appendChild(el('p', 'lede', `${p === g.me ? 'Deine' : nameOf(g, p) + 's'} Etappe ${stageNo(g, p)} von ${g.route.length}: ${E.phaseText(ph)}.`));
+  ph.g.forEach((spec) => {
+    const e = specExample(spec);
+    const box = el('div', 'layrow');
+    const head = el('div', 'layhead');
+    head.appendChild(el('b', '', E.specWord(spec)));
+    box.appendChild(head);
+    box.appendChild(el('p', '', e.text));
+    box.appendChild(exampleRow(e.ids, 'Beispiel'));
+    w.appendChild(box);
+  });
+  w.appendChild(el('p', 'hint', 'Joker ersetzen jede Karte, aber eine Etappe braucht mindestens eine Zahlenkarte. Ausgelegt wird die ganze Etappe auf einmal. Danach darfst du anlegen, bei dir und bei allen anderen.'));
+  openSheet('phase', `Etappe ${stageNo(g, p)}: ${ph.name}`, w);
 }
 
 function openPlayer(g, p) {
@@ -8818,6 +8958,7 @@ function openBetween(g) {
   const w = el('div', 'stack');
   const out = last.out;
   w.appendChild(el('p', 'lede big', `${nameOf(g, out)} ${V(g, out, 'bist', 'ist')} alle Karten los.`));
+  w.appendChild(el('p', 'hint', 'Eine Runde endet, sobald jemand keine Karten mehr hat. Wer seine Etappe ausgelegt hat, steigt auf, alle anderen versuchen sie noch einmal. Punkte gibt es für die Karten, die noch auf der Hand sind.'));
   if (last.tie) w.appendChild(el('p', 'banner', `Gleichstand am Gipfel: ${last.tie.map((p) => nameOf(g, p)).join(' und ')} haben gleich viele Punkte. Sie spielen die letzte Etappe noch einmal, wer zuerst fertig ist, gewinnt.`));
   const head = el('div', 'reshead');
   head.innerHTML = '<span></span><span>diese Runde</span><span>gesamt</span>';
