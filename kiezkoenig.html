@@ -1590,13 +1590,53 @@ button.qr {
   box-shadow: 0 0 0 3px var(--signal), 0 2px 5px rgba(20, 12, 36, 0.28);
 }
 
+/* Sprachwahl */
+.topbar {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.topbar .hubback {
+  margin-bottom: 0;
+}
+#hLang {
+  margin-left: auto;
+}
+.langpick {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+}
+.langpick button {
+  min-width: 40px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink2, var(--ink));
+  font: 700 13.5px/1 var(--body, system-ui, sans-serif);
+  cursor: pointer;
+}
+.langpick button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+
 </style>
 </head>
 <body>
 <div id="app">
 
   <section id="home" class="screen home scroll">
-    <a id="hHub" class="hubback" href="./" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Alle Spiele</a>
+    <div class="topbar">
+      <a id="hHub" class="hubback" href="./" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Alle Spiele</a>
+      <div id="hLang"></div>
+    </div>
     <div class="fan" id="fan" aria-hidden="true"></div>
     <h1 class="wordmark">Kiezkönig</h1>
     <p class="lede">Sammle Straßen, kassiere Miete, schnapp dir fremde Viertel. Wer zuerst drei komplette Viertel hat, regiert den Kiez.</p>
@@ -1708,6 +1748,772 @@ button.qr {
 <script>
 (function(){
 var __m={};function __req(p){var k=p.replace(/^.*\//,'').replace(/\.js$/,'');if(!(k in __m))throw new Error('Modul fehlt: '+k);return __m[k];}
+__m["i18n"]=(function(require){var module={exports:{}};var exports=module.exports;
+'use strict';
+/*
+ * Übersetzer für alle Spiele auf bastistr99.github.io.
+ *
+ * Der Code bleibt deutsch. Jeder sichtbare Text, der im DOM landet, wird über ein Wörterbuch
+ * (Schlüssel = deutscher Text) in die gewählte Sprache gebracht. Texte mit wechselnden Teilen
+ * stehen als Muster mit {0}, {1} … im Wörterbuch; die eingesetzten Teile werden ihrerseits
+ * übersetzt, falls sie selbst ein Eintrag sind (z. B. „Du“).
+ *
+ * Die Sprache gilt für die ganze Domain (localStorage „bs.lang“): einmal wählen, alle Spiele folgen.
+ */
+const LANGS = [
+  { id: 'de', label: 'Deutsch', short: 'DE' },
+  { id: 'en', label: 'English', short: 'EN' },
+  { id: 'fr', label: 'Français', short: 'FR' },
+];
+const KEY = 'bs.lang';
+const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
+
+let lang = 'de';
+let dict = {};
+let patterns = [];
+const orig = new WeakMap(); /* Textknoten → { de, shown } */
+const origAttr = new WeakMap(); /* Element → { attr: { de, shown } } */
+let observer = null;
+const listeners = [];
+const miss = new Set();
+let audit = false;
+
+function detect() {
+  try {
+    const s = localStorage.getItem(KEY);
+    if (s && LANGS.some((l) => l.id === s)) return s;
+  } catch (e) {}
+  const nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'de';
+  const p = String(nav).slice(0, 2).toLowerCase();
+  if (p === 'de' || p === 'fr') return p;
+  return 'en';
+}
+
+function compile() {
+  patterns = [];
+  for (const k of Object.keys(dict)) {
+    if (!/\{\d+\}/.test(k)) continue;
+    const parts = k.split(/(\{\d+\})/);
+    let re = '^';
+    const order = [];
+    for (const part of parts) {
+      const m = /^\{(\d+)\}$/.exec(part);
+      if (m) {
+        re += '([\\s\\S]+?)';
+        order.push(+m[1]);
+      } else re += part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+    re += '$';
+    patterns.push({ re: new RegExp(re), order, key: k, weight: k.replace(/\{\d+\}/g, '').length });
+  }
+  patterns.sort((a, b) => b.weight - a.weight);
+}
+
+const idx = () => (lang === 'en' ? 0 : lang === 'fr' ? 1 : -1);
+
+/* Übersetzt einen ganzen deutschen Text (ohne führende/folgende Leerzeichen). null = unbekannt. */
+function lookup(s, depth) {
+  const i = idx();
+  if (i < 0) return s;
+  const e = dict[s];
+  if (e) return e[i] != null ? e[i] : s;
+  for (const p of patterns) {
+    const m = p.re.exec(s);
+    if (!m) continue;
+    const e2 = dict[p.key];
+    let out = e2[i];
+    if (out == null) return s;
+    p.order.forEach((n, j) => {
+      let v = m[j + 1];
+      if ((depth || 0) < 2) {
+        const sub = lookup(v, (depth || 0) + 1);
+        if (sub != null) v = sub;
+      }
+      out = out.split('{' + n + '}').join(v);
+    });
+    return out;
+  }
+  return null;
+}
+
+/* Für Code: t('Runde {0}', 3) */
+function t(s, ...args) {
+  if (audit && !known(s)) noteMiss(s);
+  let out = lang === 'de' ? s : lookup(s) ?? s;
+  args.forEach((a, n) => {
+    out = out.split('{' + n + '}').join(String(a));
+  });
+  return out;
+}
+
+function worth(s) {
+  return /[A-Za-zÄÖÜäöüß]{2,}/.test(s);
+}
+
+/* Prüfmodus: ist ein Text im Wörterbuch abgedeckt? Allgemeine Muster ({0} und {1}) zählen nur, wenn die Teile selbst passen. */
+function known(s, depth) {
+  if (!worth(s)) return true;
+  if (dict[s]) return true;
+  for (const p of patterns) {
+    const m = p.re.exec(s);
+    if (!m) continue;
+    if (p.weight > 5) return true;
+    if ((depth || 0) > 2) return false;
+    return m.slice(1).every((v) => known(v, (depth || 0) + 1));
+  }
+  return false;
+}
+
+function noteMiss(s) {
+  if (miss.has(s)) return;
+  miss.add(s);
+  if (typeof console !== 'undefined') console.debug('[i18n-miss] ' + s);
+}
+
+function trText(raw) {
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(raw);
+  const core = m[2];
+  if (!core || !worth(core)) return raw;
+  if (audit && !known(core)) noteMiss(core);
+  if (lang === 'de') return raw;
+  const out = lookup(core);
+  if (out == null) return raw;
+  return m[1] + out + m[3];
+}
+
+function skip(el) {
+  for (let n = el; n; n = n.parentNode) {
+    if (n.nodeType !== 1) continue;
+    const tag = n.nodeName;
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA') return true;
+    if (n.hasAttribute && n.hasAttribute('data-no-i18n')) return true;
+  }
+  return false;
+}
+
+function doText(node) {
+  if (skip(node.parentNode)) return;
+  let rec = orig.get(node);
+  const cur = node.nodeValue;
+  if (!rec || cur !== rec.shown) {
+    rec = { de: cur, shown: cur };
+    orig.set(node, rec);
+  }
+  const next = trText(rec.de);
+  if (next !== cur) node.nodeValue = next;
+  rec.shown = next;
+}
+
+function doAttrs(el) {
+  if (skip(el)) return;
+  let recs = origAttr.get(el);
+  for (const a of ATTRS) {
+    if (!el.hasAttribute(a)) continue;
+    const cur = el.getAttribute(a);
+    if (!recs) {
+      recs = {};
+      origAttr.set(el, recs);
+    }
+    let r = recs[a];
+    if (!r || cur !== r.shown) r = recs[a] = { de: cur, shown: cur };
+    const next = trText(r.de);
+    if (next !== cur) el.setAttribute(a, next);
+    r.shown = next;
+  }
+}
+
+function walkTree(root) {
+  if (!root) return;
+  if (root.nodeType === 3) return doText(root);
+  if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+  if (root.nodeType === 1) {
+    if (skip(root)) return;
+    doAttrs(root);
+  }
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let n = w.nextNode();
+  while (n) {
+    if (n.nodeType === 3) doText(n);
+    else doAttrs(n);
+    n = w.nextNode();
+  }
+}
+
+function onMutations(list) {
+  for (const m of list) {
+    if (m.type === 'characterData') doText(m.target);
+    else if (m.type === 'attributes') doAttrs(m.target);
+    else for (const n of m.addedNodes) walkTree(n);
+  }
+}
+
+function applyAll() {
+  document.documentElement.lang = lang;
+  if (document.title) {
+    if (!applyAll.title) applyAll.title = document.title;
+    document.title = lang === 'de' ? applyAll.title : lookup(applyAll.title) || applyAll.title;
+  }
+  walkTree(document.body);
+}
+
+function init(dictionary, opts) {
+  dict = dictionary || {};
+  audit = !!(opts && opts.audit) || (typeof location !== 'undefined' && /[?&]i18naudit/.test(location.search));
+  try {
+    if (localStorage.getItem('bs.i18naudit') === '1') audit = true;
+  } catch (e) {}
+  compile();
+  lang = detect();
+  applyAll();
+  if (!observer && typeof MutationObserver !== 'undefined') {
+    observer = new MutationObserver(onMutations);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  }
+  if (typeof window !== 'undefined') window.__i18n = { miss, get lang() { return lang; }, setLang };
+}
+
+function setLang(l) {
+  if (!LANGS.some((x) => x.id === l)) return;
+  lang = l;
+  try {
+    localStorage.setItem(KEY, l);
+  } catch (e) {}
+  applyAll();
+  for (const f of listeners) f(l);
+}
+
+function onChange(f) {
+  listeners.push(f);
+}
+
+/* Zahlen im Format der Sprache */
+function locale() {
+  return lang === 'en' ? 'en-GB' : lang === 'fr' ? 'fr-FR' : 'de-DE';
+}
+
+/* Kleine Sprachwahl: drei Knöpfe DE / EN / FR. cls = Klasse der Gruppe aus dem Stil des Spiels. */
+function picker(cls) {
+  const box = document.createElement('div');
+  box.className = cls || 'langpick';
+  box.setAttribute('role', 'group');
+  box.setAttribute('data-no-i18n', '');
+  box.setAttribute('aria-label', 'Sprache / Language / Langue');
+  const draw = () => {
+    box.innerHTML = '';
+    for (const l of LANGS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = l.short;
+      b.title = l.label;
+      b.setAttribute('aria-label', l.label);
+      b.setAttribute('aria-pressed', String(l.id === lang));
+      b.onclick = () => {
+        setLang(l.id);
+        draw();
+      };
+      box.appendChild(b);
+    }
+  };
+  draw();
+  onChange(draw);
+  return box;
+}
+
+/* Nur beim Bauen (Node, ohne Seite): Wörterbuch und Sprache setzen, um Texte vorab zu übersetzen */
+function _use(dictionary, l) {
+  dict = dictionary || {};
+  compile();
+  lang = l;
+}
+
+module.exports = { init, t, setLang, _use, onChange, picker, locale, LANGS, get lang() { return lang; }, lookup, _miss: miss };
+
+return module.exports;})(__req);
+__m["lang-common"]=(function(require){var module={exports:{}};var exports=module.exports;
+'use strict';
+/* Texte, die in allen Spielen gleich sind (Startseiten-Link, Rechtliches, Mehrspieler-Verbindung). */
+module.exports = {
+  'Alle Spiele': ['All games', 'Tous les jeux'],
+  'Impressum': ['Legal notice', 'Mentions légales'],
+  'Datenschutz': ['Privacy', 'Confidentialité'],
+  'Rechtliche Angaben gibt es nur auf Deutsch.': ['Legal information is only available in German.', 'Les informations légales ne sont disponibles qu’en allemand.'],
+  'Zurück': ['Back', 'Retour'],
+  'Schließen': ['Close', 'Fermer'],
+  'Menü': ['Menu', 'Menu'],
+  'Version {0}': ['Version {0}', 'Version {0}'],
+  'Version': ['Version', 'Version'],
+  'Sprache': ['Language', 'Langue'],
+  'QR-Code zum Beitreten': ['QR code to join', 'QR code pour rejoindre'],
+  'QR-Code vergrößern': ['Enlarge QR code', 'Agrandir le QR code'],
+  'Weiterspielen': ['Continue', 'Reprendre'],
+  'Link kopiert.': ['Link copied.', 'Lien copié.'],
+  'Kein Relay erreichbar. Prüfe deine Internetverbindung und versuche es noch einmal.': ['No relay reachable. Check your internet connection and try again.', 'Aucun relais joignable. Vérifie ta connexion internet et réessaie.'],
+  'Der Relay für diesen Raum ist von deinem Netz aus nicht erreichbar. Prüfe deine Verbindung oder wechsle das Netz (WLAN oder mobile Daten).': ['The relay for this room can’t be reached from your network. Check your connection or switch networks (Wi-Fi or mobile data).', 'Le relais de cette salle est injoignable depuis ton réseau. Vérifie ta connexion ou change de réseau (Wi-Fi ou données mobiles).'],
+  'Der Raumcode hat 5 Buchstaben.': ['The room code has 5 letters.', 'Le code de salle compte 5 lettres.'],
+  'Raum nicht gefunden. Stimmt der Code, und ist der Raum noch offen?': ['Room not found. Is the code right and is the room still open?', 'Salle introuvable. Le code est-il correct et la salle encore ouverte ?'],
+  'Raum nicht gefunden. Vielleicht ist die Partie schon vorbei.': ['Room not found. Maybe the game is already over.', 'Salle introuvable. La partie est peut-être déjà terminée.'],
+  'Beitritt abgelehnt': ['Join refused', 'Accès refusé'],
+  'Du bist nicht mehr in diesem Raum.': ['You’re no longer in this room.', 'Tu n’es plus dans cette salle.'],
+  'Keine Antwort vom Raum. Prüfe deine Verbindung.': ['No answer from the room. Check your connection.', 'Pas de réponse de la salle. Vérifie ta connexion.'],
+  'Verbindung unterbrochen. Verbinde neu …': ['Connection lost. Reconnecting …', 'Connexion perdue. Reconnexion …'],
+  'Gast': ['Guest', 'Invité'],
+  'Abbrechen': ['Cancel', 'Annuler'],
+  'Teilen geht hier leider nicht': ['Sharing isn’t possible here', 'Partage impossible ici'],
+  'Verbunden über {0}.': ['Connected via {0}.', 'Connecté via {0}.'],
+};
+
+return module.exports;})(__req);
+__m["lang"]=(function(require){var module={exports:{}};var exports=module.exports;
+'use strict';
+/* Kiezkönig: deutsch → [Englisch, Französisch]. {0}, {1} … sind wechselnde Teile. */
+module.exports = Object.assign({}, require('./lang-common.js'), {
+  'Schnelles Kartenspiel um Straßen, Miete und Übernahmen: allein gegen Computergegner oder mit Freunden, jeder am eigenen Handy.': ['Fast card game about streets, rent and takeovers: solo against computer opponents or with friends, each on their own phone.', 'Jeu de cartes rapide de rues, loyers et rachats : seul contre l’ordinateur ou entre amis, chacun sur son téléphone.'],
+  'Sammle Straßen, kassiere Miete, schnapp dir fremde Viertel. Wer zuerst drei komplette Viertel hat, regiert den Kiez.': ['Collect streets, charge rent, grab other people’s districts. First to three complete districts rules the Kiez.', 'Collectionne des rues, encaisse des loyers, rafle les quartiers des autres. Le premier à trois quartiers complets règne sur le Kiez.'],
+  'Allein gegen den Computer': ['Solo against the computer', 'Seul contre l’ordinateur'],
+  'Mit Freunden spielen': ['Play with friends', 'Jouer entre amis'],
+  'Regeln und Karten': ['Rules and cards', 'Règles et cartes'],
+  'Allein spielen': ['Play solo', 'Jouer seul'],
+  'Spieler am Tisch': ['Players at the table', 'Joueurs à la table'],
+  'Stärke der Computergegner': ['Computer strength', 'Niveau de l’ordinateur'],
+  'Partie starten': ['Start game', 'Lancer la partie'],
+  'Mit Freunden': ['With friends', 'Entre amis'],
+  'Dein Kiez': ['Your Kiez', 'Ton Kiez'],
+  'Ziel': ['Goal', 'But'],
+  'Wer zuerst drei komplette Viertel in verschiedenen Farben vor sich liegen hat, gewinnt sofort.': ['The first player with three complete districts of different colours in front of them wins immediately.', 'Le premier qui a devant lui trois quartiers complets de couleurs différentes gagne aussitôt.'],
+  'Dein Zug': ['Your turn', 'Ton tour'],
+  'Zieh 2 Karten. Ist deine Hand leer, ziehst du 5.': ['Draw 2 cards. If your hand is empty, draw 5.', 'Pioche 2 cartes. Si ta main est vide, pioches-en 5.'],
+  'Spiel bis zu 3 Karten aus: Straßen auslegen, Geld auf die Bank legen oder Aktionen spielen. Du darfst auch weniger spielen.': ['Play up to 3 cards: lay down streets, put money in the bank or play actions. You may also play fewer.', 'Joue jusqu’à 3 cartes : poser des rues, mettre de l’argent en banque ou jouer des actions. Tu peux aussi en jouer moins.'],
+  'Am Ende darfst du höchstens 7 Karten auf der Hand halten, den Rest wirfst du ab.': ['At the end you may keep at most 7 cards in hand and discard the rest.', 'À la fin tu gardes au plus 7 cartes en main et défausses le reste.'],
+  'Joker in deiner Auslage darfst du in deinem Zug jederzeit umlegen. Das zählt nicht als Karte.': ['You may move wilds in your properties at any time during your turn. That doesn’t count as a card.', 'Tu peux déplacer les jokers de tes propriétés à tout moment pendant ton tour. Ça ne compte pas comme une carte.'],
+  'Geld und Bezahlen': ['Money and paying', 'Argent et paiement'],
+  'Geld und Aktionskarten kannst du als Geld auf deine Bank legen. Straßen nie.': ['Money and action cards can go into your bank as money. Streets never.', 'L’argent et les cartes action peuvent aller en banque comme argent. Les rues jamais.'],
+  'Wer zahlen muss, sucht selbst aus, womit: Geld von der Bank oder Straßen, Häuser und Hotels aus der Auslage. Die Hand zählt nicht.': ['Whoever has to pay chooses how: money from the bank or streets, houses and hotels from their properties. The hand doesn’t count.', 'Celui qui paie choisit avec quoi : argent de la banque ou rues, maisons et hôtels de ses propriétés. La main ne compte pas.'],
+  'Wechselgeld gibt es nicht. Wer nicht genug hat, gibt alles, was er hat.': ['There’s no change. Whoever doesn’t have enough gives everything they have.', 'Pas de monnaie rendue. Celui qui n’a pas assez donne tout ce qu’il a.'],
+  'Bezahlte Straßen legt der Empfänger in seine Auslage.': ['Streets used for payment go into the receiver’s properties.', 'Les rues reçues en paiement vont dans les propriétés du receveur.'],
+  'Viertel und Miete': ['Districts and rent', 'Quartiers et loyers'],
+  'Viertel': ['District', 'Quartier'],
+  'Straßen': ['Streets', 'Rues'],
+  'Miete je nach Anzahl': ['Rent by number owned', 'Loyer selon le nombre'],
+  'Ein Haus auf einem kompletten Viertel bringt 3 Mio. mehr Miete, ein Hotel noch einmal 4 Mio. Auf Bahnhöfe und Stadtwerke wird nicht gebaut. Zerbricht ein Viertel mit Haus oder Hotel, wandern die Gebäude auf die Bank des Besitzers.': ['A house on a complete district adds 3M rent, a hotel another 4M. Stations and utilities can’t be built on. If a district with a house or hotel breaks up, the buildings go to the owner’s bank.', 'Une maison sur un quartier complet rapporte 3 M de loyer en plus, un hôtel encore 4 M. On ne construit pas sur les gares ni les services. Si un quartier avec maison ou hôtel est cassé, les bâtiments vont à la banque du propriétaire.'],
+  'Aktionen': ['Actions', 'Actions'],
+  'Gegen jede Aktion, die dich trifft, darfst du Einspruch einlegen. Gegen einen Einspruch gibt es einen Gegen-Einspruch, und so weiter. Auf deinem eigenen Zug zählt ein Einspruch als gespielte Karte.': ['You may object to any action that targets you. An objection can be countered with another objection, and so on. On your own turn an objection counts as a played card.', 'Tu peux faire objection à toute action qui te vise. Une objection peut être contrée par une autre, et ainsi de suite. Pendant ton tour, une objection compte comme carte jouée.'],
+  'Joker': ['Wild', 'Joker'],
+  'Joker mit zwei Farben zählen als eine der beiden. Die Joker für jede Farbe haben keinen Wert und machen allein kein Viertel komplett.': ['Two-colour wilds count as one of the two. The any-colour wilds have no value and can’t complete a district on their own.', 'Les jokers bicolores comptent comme l’une des deux couleurs. Les jokers toutes couleurs n’ont pas de valeur et ne complètent pas un quartier à eux seuls.'],
+  'Kiezkönig ist ein privates Projekt ohne Werbung und ohne Nutzerprofile. Die Regeln folgen einem bekannten Kartenspiel um Grundstücke, Namen, Texte und Karten sind eigenständig. Gezählt wird nur, wie viele Partien mit Freunden gespielt werden, ohne Namen. Schrift: Barlow Condensed, SIL Open Font License. QR-Code: qrcode-generator von Kazuhiko Arase, MIT-Lizenz.': ['Kiezkönig is a private project without ads or user profiles. The rules follow a well-known property card game; names, texts and cards are original. The only thing counted is how many games are played with friends, without names. Font: Barlow Condensed, SIL Open Font License. QR code: qrcode-generator by Kazuhiko Arase, MIT licence.', 'Kiezkönig est un projet privé sans publicité ni profils. Les règles suivent un jeu de cartes immobilier connu ; noms, textes et cartes sont originaux. On compte seulement le nombre de parties entre amis, sans noms. Police : Barlow Condensed, SIL Open Font License. QR code : qrcode-generator de Kazuhiko Arase, licence MIT.'],
+  'Autsch': ['Ouch', 'Aïe'],
+  'Danke': ['Thanks', 'Merci'],
+  'Locker': ['Relaxed', 'Détendu'],
+  'Spielt nach Bauchgefühl und lässt dir Chancen.': ['Plays on gut feeling and gives you chances.', 'Joue au feeling et te laisse des chances.'],
+  'Gerissen': ['Cunning', 'Rusé'],
+  'Sammelt gezielt, kassiert Miete und hebt sich Einsprüche auf.': ['Collects on purpose, charges rent and saves objections.', 'Collectionne avec méthode, encaisse les loyers et garde ses objections.'],
+  '{0} übernimmt den Platz von {1}.': ['{0} takes over {1}’s seat.', '{0} prend la place de {1}.'],
+  'Das Handy, das die Partie leitet, antwortet nicht. Gleich übernimmt ein anderes.': ['The phone running the game isn’t responding. Another one will take over shortly.', 'Le téléphone qui gère la partie ne répond pas. Un autre va prendre le relais.'],
+  'Zurück in Raum {0}': ['Back to room {0}', 'Retour à la salle {0}'],
+  'Zurück in Raum {0} …': ['Back to room {0} …', 'Retour à la salle {0} …'],
+  'Du und ein Computergegner.': ['You and one computer opponent.', 'Toi et un adversaire ordinateur.'],
+  'Du und {0} Computergegner.': ['You and {0} computer opponents.', 'Toi et {0} adversaires ordinateur.'],
+  'Dein Name': ['Your name', 'Ton nom'],
+  '{0} Plätze': ['{0} seats', '{0} places'],
+  'Beitreten': ['Join', 'Rejoindre'],
+  'Voll, startet gleich': ['Full, starting soon', 'Complète, ça commence'],
+  'Partie vorbei': ['Game over', 'Partie terminée'],
+  'Partie läuft': ['Game in progress', 'Partie en cours'],
+  'Platz übernehmen': ['Take a seat', 'Prendre une place'],
+  'frei': ['free', 'libre'],
+  'Tisch von {0}, ein Platz frei. Beitreten': ['{0}’s table, one seat free. Join', 'Table de {0}, une place libre. Rejoindre'],
+  'Tisch von {0}, {1} Plätze frei. Beitreten': ['{0}’s table, {1} seats free. Join', 'Table de {0}, {1} places libres. Rejoindre'],
+  'Laufende Partie. Ein Platz zu übernehmen': ['Game in progress. One seat to take over', 'Partie en cours. Une place à reprendre'],
+  'Laufende Partie. {0} Plätze zu übernehmen': ['Game in progress. {0} seats to take over', 'Partie en cours. {0} places à reprendre'],
+  'Tisch von {0}. {1}': ['{0}’s table. {1}', 'Table de {0}. {1}'],
+  'In dieser Vorschau gibt es keinen Mehrspieler. Er läuft in der Version, die du selbst hochlädst.': ['There’s no multiplayer in this preview. It runs in the version you upload yourself.', 'Pas de multijoueur dans cet aperçu. Il fonctionne dans la version que tu mets en ligne.'],
+  'Gib zuerst deinen Namen ein.': ['Enter your name first.', 'Saisis d’abord ton nom.'],
+  'Neuen Tisch eröffnen': ['Open a new table', 'Ouvrir une nouvelle table'],
+  'Link und QR-Code für deine Freunde': ['Link and QR code for your friends', 'Lien et QR code pour tes amis'],
+  'Suche offene Tische …': ['Looking for open tables …', 'Recherche de tables ouvertes …'],
+  'Gerade spielt sonst niemand. Eröffne einen Tisch, dann sehen ihn alle hier.': ['Nobody else is playing right now. Open a table and everyone will see it here.', 'Personne d’autre ne joue en ce moment. Ouvre une table et tout le monde la verra ici.'],
+  'Mit Raumcode beitreten': ['Join with a room code', 'Rejoindre avec un code'],
+  '{0} Partie mit Freunden': ['{0} game with friends', '{0} partie entre amis'],
+  '{0} Partien mit Freunden': ['{0} games with friends', '{0} parties entre amis'],
+  '{0} Gerät war dabei': ['{0} device took part', '{0} appareil a participé'],
+  '{0} Geräte waren dabei': ['{0} devices took part', '{0} appareils ont participé'],
+  'Bisher': ['So far', 'Jusqu’ici'],
+  'Einladung': ['Invitation', 'Invitation'],
+  'Du bist an Tisch {0} eingeladen. Wie sollen dich die anderen sehen?': ['You’re invited to table {0}. How should the others see you?', 'Tu es invité à la table {0}. Comment les autres doivent-ils te voir ?'],
+  'Mitspielen': ['Join in', 'Jouer'],
+  'Raum wird eröffnet …': ['Opening room …', 'Ouverture de la salle …'],
+  'Der Raum konnte nicht eröffnet werden.': ['The room couldn’t be opened.', 'Impossible d’ouvrir la salle.'],
+  'Du setzt dich …': ['Taking your seat …', 'Tu t’installes …'],
+  'Verbinde mit Raum {0} …': ['Connecting to room {0} …', 'Connexion à la salle {0} …'],
+  'Beitritt nicht möglich.': ['Can’t join.', 'Impossible de rejoindre.'],
+  'Die Partie läuft schon. Setz dich auf einen dieser Plätze und spiel mit seinen Karten, seiner Bank und seinen Straßen weiter.': ['The game is already running. Take one of these seats and continue with its cards, bank and streets.', 'La partie a déjà commencé. Prends une de ces places et continue avec ses cartes, sa banque et ses rues.'],
+  'Computer': ['Computer', 'Ordinateur'],
+  '(Computer)': ['(computer)', '(ordinateur)'],
+  'hat den Tisch verlassen': ['left the table', 'a quitté la table'],
+  '{0}, {1} Mio. auf der Bank, {2} Karten': ['{0}, {1}M in the bank, {2} cards', '{0}, {1} M en banque, {2} cartes'],
+  'Platz von {0} übernehmen, {1} komplette Viertel': ['Take over {0}’s seat, {1} complete districts', 'Prendre la place de {0}, {1} quartiers complets'],
+  'Zurück zu den Tischen': ['Back to the tables', 'Retour aux tables'],
+  'Der Raum ist nicht mehr erreichbar.': ['The room can no longer be reached.', 'La salle n’est plus joignable.'],
+  'Warteraum': ['Lobby', 'Salle d’attente'],
+  'Raumcode': ['Room code', 'Code de la salle'],
+  'Mit der Kamera scannen oder Raumcode {0} eingeben.': ['Scan with the camera or enter room code {0}.', 'Scanne avec l’appareil photo ou saisis le code {0}.'],
+  'Link an Freunde schicken': ['Send link to friends', 'Envoyer le lien aux amis'],
+  'hat eröffnet': ['opened it', 'a ouvert'],
+  'du': ['you', 'toi'],
+  'nicht verbunden': ['not connected', 'déconnecté'],
+  'Am Tisch: {0} Plätze': ['At the table: {0} seats', 'À la table : {0} places'],
+  'Plätze am Tisch': ['Seats at the table', 'Places à la table'],
+  'Freie Plätze übernimmt der Computer.': ['The computer takes the free seats.', 'L’ordinateur prend les places libres.'],
+  'Offener Tisch': ['Open table', 'Table ouverte'],
+  'Alle sehen ihn unter „Mit Freunden“ und können sich setzen. Aus: nur mit Link, QR-Code oder Raumcode.': ['Everyone sees it under “With friends” and can sit down. Off: only via link, QR code or room code.', 'Tout le monde la voit dans « Entre amis » et peut s’asseoir. Désactivé : seulement par lien, QR code ou code.'],
+  'Legt jemand sein Handy weg, läuft die Partie auf den anderen weiter.': ['If someone puts their phone away, the game keeps running on the others.', 'Si quelqu’un pose son téléphone, la partie continue sur les autres.'],
+  'der Eröffner': ['the host', 'l’hôte'],
+  'Warte, bis {0} die Partie startet.': ['Wait until {0} starts the game.', 'Attends que {0} lance la partie.'],
+  'privater Tisch': ['private table', 'table privée'],
+  '{0} Mio.': ['{0}M', '{0} M'],
+  'Mio.': ['M', 'M'],
+  'Du gewinnst!': ['You win!', 'Tu gagnes !'],
+  '{0} gewinnt': ['{0} wins', '{0} gagne'],
+  'Du bist dran': ['Your turn', 'À toi'],
+  '{0} ist dran': ['{0}’s turn', 'Au tour de {0}'],
+  'Du musst reagieren': ['You must respond', 'Tu dois réagir'],
+  'Wartet auf {0}': ['Waiting for {0}', 'En attente de {0}'],
+  'Warte auf {0}': ['Waiting for {0}', 'En attente de {0}'],
+  'Wirf Karten ab': ['Discard cards', 'Défausse des cartes'],
+  'wirft Karten ab': ['is discarding', 'défausse'],
+  'Noch 1 Karte ausspielen': ['1 more card to play', 'Encore 1 carte à jouer'],
+  'Noch {0} Karten ausspielen': ['{0} more cards to play', 'Encore {0} cartes à jouer'],
+  'Beende deinen Zug': ['End your turn', 'Termine ton tour'],
+  '{0} von 3 Karten gespielt': ['{0} of 3 cards played', '{0} cartes jouées sur 3'],
+  'drei komplette Viertel': ['three complete districts', 'trois quartiers complets'],
+  'Noch {0} Karten im Stapel': ['{0} cards left in the deck', 'Encore {0} cartes dans la pioche'],
+  'Bank {0}': ['Bank {0}', 'Banque {0}'],
+  'Bank {0} Mio.': ['Bank {0}M', 'Banque {0} M'],
+  '{0} Karten auf der Hand': ['{0} cards in hand', '{0} cartes en main'],
+  '{0}: {1} Karten, Bank {2} Mio., {3} komplette Viertel': ['{0}: {1} cards, bank {2}M, {3} complete districts', '{0} : {1} cartes, banque {2} M, {3} quartiers complets'],
+  /* Spielverlauf, jeweils für dich und für andere */
+  'Du bist dran und ziehst {0} Karten.': ['Your turn, you draw {0} cards.', 'À toi, tu pioches {0} cartes.'],
+  '{0} ist dran und zieht {1} Karten.': ['{0}’s turn, draws {1} cards.', 'Au tour de {0}, pioche {1} cartes.'],
+  'Du legst {0} auf die Bank.': ['You bank {0}.', 'Tu mets {0} en banque.'],
+  '{0} legt {1} auf die Bank.': ['{0} banks {1}.', '{0} met {1} en banque.'],
+  'Du baust im Viertel {0}: {1}.': ['You build in {0}: {1}.', 'Tu poses dans {0} : {1}.'],
+  '{0} baut im Viertel {1}: {2}.': ['{0} builds in {1}: {2}.', '{0} pose dans {1} : {2}.'],
+  'Du legst einen Joker nach {0} um.': ['You move a wild to {0}.', 'Tu déplaces un joker vers {0}.'],
+  '{0} legt einen Joker nach {1} um.': ['{0} moves a wild to {1}.', '{0} déplace un joker vers {1}.'],
+  'Du kassierst Miete für {0}: {1} von {2}.': ['You charge rent for {0}: {1} from {2}.', 'Tu encaisses le loyer de {0} : {1} de {2}.'],
+  '{0} kassiert Miete für {1}: {2} von {3}.': ['{0} charges rent for {1}: {2} from {3}.', '{0} encaisse le loyer de {1} : {2} de {3}.'],
+  '{0} (doppelt)': ['{0} (doubled)', '{0} (doublé)'],
+  'allen': ['everyone', 'tout le monde'],
+  'dir': ['you', 'toi'],
+  'Du ziehst {0} Karten nach.': ['You draw {0} more cards.', 'Tu pioches {0} cartes de plus.'],
+  '{0} zieht {1} Karten nach.': ['{0} draws {1} more cards.', '{0} pioche {1} cartes de plus.'],
+  'Du baust ein Haus in {0}.': ['You build a house in {0}.', 'Tu construis une maison à {0}.'],
+  '{0} baut ein Haus in {1}.': ['{0} builds a house in {1}.', '{0} construit une maison à {1}.'],
+  'Du baust ein Hotel in {0}.': ['You build a hotel in {0}.', 'Tu construis un hôtel à {0}.'],
+  '{0} baut ein Hotel in {1}.': ['{0} builds a hotel in {1}.', '{0} construit un hôtel à {1}.'],
+  'Du hast Geburtstag: Alle zahlen 2 Mio.': ['It’s your birthday: everyone pays 2M.', 'C’est ton anniversaire : tout le monde paie 2 M.'],
+  '{0} hat Geburtstag: Alle zahlen 2 Mio.': ['It’s {0}’s birthday: everyone pays 2M.', 'C’est l’anniversaire de {0} : tout le monde paie 2 M.'],
+  'Du schickst {0} das Inkasso: 5 Mio.': ['You send the debt collector to {0}: 5M.', 'Tu envoies le recouvrement à {0} : 5 M.'],
+  '{0} schickt {1} das Inkasso: 5 Mio.': ['{0} sends the debt collector to {1}: 5M.', '{0} envoie le recouvrement à {1} : 5 M.'],
+  'Du willst {0} {1} abstauben.': ['You want to snatch {1} from {0}.', 'Tu veux chaparder {1} à {0}.'],
+  '{0} will {1} {2} abstauben.': ['{0} wants to snatch {2} from {1}.', '{0} veut chaparder {2} à {1}.'],
+  'Du willst mit {0} tauschen: {1} gegen {2}.': ['You want to swap with {0}: {1} for {2}.', 'Tu veux échanger avec {0} : {1} contre {2}.'],
+  '{0} will mit {1} tauschen: {2} gegen {3}.': ['{0} wants to swap with {1}: {2} for {3}.', '{0} veut échanger avec {1} : {2} contre {3}.'],
+  'Du willst {0} {1} übernehmen!': ['You want to take over {1} from {0}!', 'Tu veux racheter {1} à {0} !'],
+  '{0} will {1} {2} übernehmen!': ['{0} wants to take over {2} from {1}!', '{0} veut racheter {2} à {1} !'],
+  'Du legst Einspruch ein!': ['You object!', 'Tu fais objection !'],
+  '{0} legt Einspruch ein!': ['{0} objects!', '{0} fait objection !'],
+  'Abgewehrt: Du bleibst verschont.': ['Blocked: you’re spared.', 'Bloqué : tu es épargné.'],
+  'Abgewehrt: {0} bleibt verschont.': ['Blocked: {0} is spared.', 'Bloqué : {0} est épargné.'],
+  'Du hast nichts zum Bezahlen.': ['You have nothing to pay with.', 'Tu n’as rien pour payer.'],
+  '{0} hat nichts zum Bezahlen.': ['{0} has nothing to pay with.', '{0} n’a rien pour payer.'],
+  'Du zahlst {0} {1}.': ['You pay {0} {1}.', 'Tu paies {1} à {0}.'],
+  '{0} zahlt {1} {2}.': ['{0} pays {1} {2}.', '{0} paie {2} à {1}.'],
+  'Du zahlst {0} {1}, auch mit Straßen.': ['You pay {0} {1}, streets included.', 'Tu paies {1} à {0}, rues comprises.'],
+  '{0} zahlt {1} {2}, auch mit Straßen.': ['{0} pays {1} {2}, streets included.', '{0} paie {2} à {1}, rues comprises.'],
+  'Du nimmst {0} {1} weg.': ['You take {1} from {0}.', 'Tu prends {1} à {0}.'],
+  '{0} nimmt {1} {2} weg.': ['{0} takes {2} from {1}.', '{0} prend {2} à {1}.'],
+  'Du tauschst {0} gegen {1}.': ['You swap {0} for {1}.', 'Tu échanges {0} contre {1}.'],
+  '{0} tauscht {1} gegen {2}.': ['{0} swaps {1} for {2}.', '{0} échange {1} contre {2}.'],
+  'Du übernimmst {0} von {1}!': ['You take over {0} from {1}!', 'Tu rachètes {0} à {1} !'],
+  '{0} übernimmt {1} von {2}!': ['{0} takes over {1} from {2}!', '{0} rachète {1} à {2} !'],
+  'Du wirfst 1 Karte ab.': ['You discard 1 card.', 'Tu défausses 1 carte.'],
+  '{0} wirft 1 Karte ab.': ['{0} discards 1 card.', '{0} défausse 1 carte.'],
+  'Du wirfst {0} Karten ab.': ['You discard {0} cards.', 'Tu défausses {0} cartes.'],
+  '{0} wirft {1} Karten ab.': ['{0} discards {1} cards.', '{0} défausse {1} cartes.'],
+  'Du hast drei komplette Viertel und gewinnst!': ['You have three complete districts and win!', 'Tu as trois quartiers complets et tu gagnes !'],
+  '{0} hat drei komplette Viertel und gewinnt!': ['{0} has three complete districts and wins!', '{0} a trois quartiers complets et gagne !'],
+  'Der Ablagestapel wird neu gemischt.': ['The discard pile is reshuffled.', 'La défausse est remélangée.'],
+  'Keine Karten mehr, keiner kommt weiter. Du besitzt am meisten und gewinnst.': ['No cards left, nobody can go on. You own the most and win.', 'Plus de cartes, personne n’avance. Tu possèdes le plus et tu gagnes.'],
+  'Keine Karten mehr, keiner kommt weiter. {0} besitzt am meisten und gewinnt.': ['No cards left, nobody can go on. {0} owns the most and wins.', 'Plus de cartes, personne n’avance. {0} possède le plus et gagne.'],
+  'auf die Bank': ['banked', 'en banque'],
+  'ausgelegt': ['laid down', 'posée'],
+  'gebaut': ['built', 'construit'],
+  'Miete': ['Rent', 'Loyer'],
+  'Nachschub': ['Restock', 'Pioche'],
+  'Geburtstag': ['Birthday', 'Anniversaire'],
+  'Inkasso': ['Debt collector', 'Recouvrement'],
+  'Abstauber': ['Snatch', 'Chapardage'],
+  'Tausch': ['Swap', 'Échange'],
+  'Übernahme': ['Takeover', 'Rachat'],
+  'Noch nichts gespielt': ['Nothing played yet', 'Rien joué pour l’instant'],
+  '{0} von 3 Vierteln': ['{0} of 3 districts', '{0} quartiers sur 3'],
+  'Noch keine Straßen. Leg Straßen aus deiner Hand aus.': ['No streets yet. Lay down streets from your hand.', 'Pas encore de rues. Pose des rues de ta main.'],
+  'Miete {0}': ['Rent {0}', 'Loyer {0}'],
+  'Haus': ['House', 'Maison'],
+  'Hotel': ['Hotel', 'Hôtel'],
+  'Zug beenden': ['End turn', 'Fin du tour'],
+  'Keine Karten auf der Hand. Im nächsten Zug ziehst du 5.': ['No cards in hand. Next turn you draw 5.', 'Plus de cartes en main. Au prochain tour tu en pioches 5.'],
+  'Straße im Viertel {0}. {1} Straßen machen das Viertel komplett. Miete: {2} Mio.': ['Street in {0}. {1} streets complete the district. Rent: {2}M.', 'Quartier : {0}. {1} rues le complètent. Loyer : {2} M.'],
+  'Joker für jede Farbe. Ohne Wert, und allein kein komplettes Viertel.': ['Wild for any colour. No value, and no complete district on its own.', 'Joker toutes couleurs. Sans valeur, et pas de quartier complet à lui seul.'],
+  'Joker: zählt als {0} oder {1}. Auf deinem Zug darfst du ihn jederzeit umlegen.': ['Wild: counts as {0} or {1}. You may move it at any time on your turn.', 'Joker : compte comme {0} ou {1}. Tu peux le déplacer à tout moment pendant ton tour.'],
+  'Geld kommt auf deine Bank. Damit bezahlst du, wenn jemand etwas von dir will.': ['Money goes into your bank. You pay with it when someone wants something from you.', 'L’argent va dans ta banque. Tu paies avec quand quelqu’un te réclame quelque chose.'],
+  'Miete für eine Farbe deiner Wahl. Ein Spieler deiner Wahl zahlt.': ['Rent for a colour of your choice. One player of your choice pays.', 'Loyer pour une couleur au choix. Un joueur de ton choix paie.'],
+  'Miete für {0} oder {1}. Alle anderen zahlen.': ['Rent for {0} or {1}. Everyone else pays.', 'Loyer pour {0} ou {1}. Tous les autres paient.'],
+  'Du bist gerade nicht dran.': ['It’s not your turn right now.', 'Ce n’est pas ton tour.'],
+  'Du hast schon 3 Karten gespielt. Beende deinen Zug.': ['You’ve already played 3 cards. End your turn.', 'Tu as déjà joué 3 cartes. Termine ton tour.'],
+  'Die Partie ist vorbei.': ['The game is over.', 'La partie est terminée.'],
+  'Einspruch spielst du, wenn jemand etwas gegen dich ausspielt. Du wirst dann gefragt.': ['You play an objection when someone plays something against you. You’ll be asked then.', 'Tu joues une objection quand quelqu’un joue contre toi. On te le demandera.'],
+  'Als Geld auf die Bank ({0})': ['Bank it as money ({0})', 'Mettre en banque ({0})'],
+  'Auf die Bank': ['To the bank', 'En banque'],
+  'Auslegen in {0}': ['Lay down in {0}', 'Poser dans {0}'],
+  'Als': ['As', 'Comme'],
+  'Von diesen Farben hast du noch keine Straße. Leg zuerst eine aus.': ['You don’t have a street in these colours yet. Lay one down first.', 'Tu n’as pas encore de rue de ces couleurs. Poses-en une d’abord.'],
+  'Doppelte Miete dazu': ['Add double rent', 'Ajouter loyer double'],
+  'Verdoppelt die Miete und zählt als weitere Karte. Du hast {0}.': ['Doubles the rent and counts as another card. You have {0}.', 'Double le loyer et compte comme une carte de plus. Tu en as {0}.'],
+  'Ausspielen: 2 Karten ziehen': ['Play: draw 2 cards', 'Jouer : piocher 2 cartes'],
+  'Ausspielen: Alle zahlen dir 2 Mio.': ['Play: everyone pays you 2M', 'Jouer : tout le monde te paie 2 M'],
+  'Wer zahlt dir 5 Mio.?': ['Who pays you 5M?', 'Qui te paie 5 M ?'],
+  '{0} ({1} Mio. greifbar)': ['{0} ({1}M available)', '{0} ({1} M disponibles)'],
+  'Du brauchst ein komplettes Viertel ohne Haus (nicht Bahnhöfe oder Stadtwerke).': ['You need a complete district without a house (not stations or utilities).', 'Il te faut un quartier complet sans maison (pas les gares ni les services).'],
+  'Du brauchst ein komplettes Viertel mit Haus.': ['You need a complete district with a house.', 'Il te faut un quartier complet avec maison.'],
+  'Gerade liegt bei niemandem eine Straße außerhalb eines kompletten Viertels.': ['Nobody has a street outside a complete district right now.', 'Personne n’a de rue hors d’un quartier complet en ce moment.'],
+  'Du hast keine Straße, die du hergeben könntest.': ['You have no street you could give away.', 'Tu n’as aucune rue à céder.'],
+  'Welche Straße nimmst du?': ['Which street do you take?', 'Quelle rue prends-tu ?'],
+  'Welche Straße willst du haben?': ['Which street do you want?', 'Quelle rue veux-tu ?'],
+  'Gerade hat niemand ein komplettes Viertel.': ['Nobody has a complete district right now.', 'Personne n’a de quartier complet en ce moment.'],
+  '{0} von {1}': ['{0} of {1}', '{0} de {1}'],
+  'Doppelte Miete spielst du zusammen mit einer Mietkarte. Tipp dazu die Mietkarte an.': ['Double rent is played together with a rent card. Tap the rent card for that.', 'Le loyer double se joue avec une carte loyer. Touche la carte loyer pour ça.'],
+  'Du bekommst {0} von {1}. Was gibst du dafür?': ['You get {0} from {1}. What do you give for it?', 'Tu reçois {0} de {1}. Que donnes-tu en échange ?'],
+  'Wer zahlt dir {0}?': ['Who pays you {0}?', 'Qui te paie {0} ?'],
+  'Umlegen kannst du Joker nur in deinem Zug.': ['You can only move wilds on your turn.', 'Tu ne peux déplacer les jokers que pendant ton tour.'],
+  'Umlegen nach (kostet keinen Zug)': ['Move to (doesn’t cost a play)', 'Déplacer vers (ne coûte pas de coup)'],
+  'Noch keine Straßen.': ['No streets yet.', 'Pas encore de rues.'],
+  '{0} Karten auf der Hand, {1} auf der Bank, {2} von 3 Vierteln komplett.': ['{0} cards in hand, {1} in the bank, {2} of 3 districts complete.', '{0} cartes en main, {1} en banque, {2} quartiers complets sur 3.'],
+  'Bank': ['Bank', 'Banque'],
+  'Noch nichts auf der Bank. Geld und Aktionskarten kannst du als Geld ablegen.': ['Nothing in the bank yet. You can bank money and action cards as money.', 'Rien en banque pour l’instant. Tu peux y mettre argent et cartes action.'],
+  'Wer bezahlen muss, wählt selbst, womit. Wechselgeld gibt es nicht.': ['Whoever has to pay chooses how. There’s no change.', 'Celui qui paie choisit avec quoi. Pas de monnaie rendue.'],
+  'Miete für {0}': ['Rent for {0}', 'Loyer de {0}'],
+  'Du kassierst {0} von {1} ({2}).': ['You charge {0} from {1} ({2}).', 'Tu encaisses {0} de {1} ({2}).'],
+  '{0} kassiert {1} von {2} ({3}).': ['{0} charges {1} from {2} ({3}).', '{0} encaisse {1} de {2} ({3}).'],
+  'Du willst {0} {1} abnehmen.': ['You want to take {1} from {0}.', 'Tu veux prendre {1} à {0}.'],
+  '{0} will {1} {2} abnehmen.': ['{0} wants to take {2} from {1}.', '{0} veut prendre {2} à {1}.'],
+  'Du willst {0} gegen {1} von {2} tauschen.': ['You want to swap {0} for {1} from {2}.', 'Tu veux échanger {0} contre {1} de {2}.'],
+  '{0} will {1} gegen {2} von {3} tauschen.': ['{0} wants to swap {1} for {2} from {3}.', '{0} veut échanger {1} contre {2} de {3}.'],
+  'Du willst {0} das komplette Viertel {1} abnehmen.': ['You want to take the complete district {1} from {0}.', 'Tu veux prendre le quartier complet {1} à {0}.'],
+  '{0} will {1} das komplette Viertel {2} abnehmen.': ['{0} wants to take the complete district {2} from {1}.', '{0} veut prendre le quartier complet {2} à {1}.'],
+  '{0} kontert mit einem Einspruch!': ['{0} counters with an objection!', '{0} contre avec une objection !'],
+  'Einspruch': ['Objection', 'Objection'],
+  'Einsprüche': ['Objections', 'Objections'],
+  'Du hast 1 Einspruch auf der Hand.': ['You have 1 objection in hand.', 'Tu as 1 objection en main.'],
+  'Du hast {0} Einsprüche auf der Hand.': ['You have {0} objections in hand.', 'Tu as {0} objections en main.'],
+  'Gegen-Einspruch spielen': ['Play a counter-objection', 'Jouer une contre-objection'],
+  'Einspruch! spielen': ['Play Objection!', 'Jouer Objection !'],
+  'Einspruch hinnehmen': ['Accept the objection', 'Accepter l’objection'],
+  'Hinnehmen': ['Accept', 'Accepter'],
+  'Einspruch gegen dich': ['Objection against you', 'Objection contre toi'],
+  'Willst du das abwehren?': ['Do you want to block it?', 'Veux-tu le bloquer ?'],
+  'Wähle, womit du zahlst: Geld von der Bank oder Straßen aus deiner Auslage. Wechselgeld gibt es nicht.': ['Choose how you pay: money from the bank or streets from your properties. There’s no change.', 'Choisis avec quoi payer : argent de la banque ou rues de tes propriétés. Pas de monnaie rendue.'],
+  'Häuser und Hotels': ['Houses and hotels', 'Maisons et hôtels'],
+  'Bezahlen': ['Pay', 'Payer'],
+  '{0}, aus komplettem Viertel': ['{0}, from a complete district', '{0}, d’un quartier complet'],
+  'Zahle {0}': ['Pay {0}', 'Paie {0}'],
+  'Am Zugende darfst du höchstens {0} Karten halten. Wirf 1 Karte ab.': ['At the end of your turn you may hold at most {0} cards. Discard 1 card.', 'En fin de tour tu gardes au plus {0} cartes. Défausse 1 carte.'],
+  'Am Zugende darfst du höchstens {0} Karten halten. Wirf {1} Karten ab.': ['At the end of your turn you may hold at most {0} cards. Discard {1} cards.', 'En fin de tour tu gardes au plus {0} cartes. Défausse {1} cartes.'],
+  'Abwerfen': ['Discard', 'Défausser'],
+  'Noch {0} wählen': ['Choose {0} more', 'Encore {0} à choisir'],
+  'Karten abwerfen': ['Discard cards', 'Défausser des cartes'],
+  'Keine Karten mehr und keiner kommt weiter. Du besitzt am meisten.': ['No cards left and nobody can go on. You own the most.', 'Plus de cartes et personne n’avance. Tu possèdes le plus.'],
+  'Keine Karten mehr und keiner kommt weiter. {0} besitzt am meisten.': ['No cards left and nobody can go on. {0} owns the most.', 'Plus de cartes et personne n’avance. {0} possède le plus.'],
+  'Drei komplette Viertel: Der Kiez gehört dir!': ['Three complete districts: the Kiez is yours!', 'Trois quartiers complets : le Kiez est à toi !'],
+  '{0} hat drei komplette Viertel.': ['{0} has three complete districts.', '{0} a trois quartiers complets.'],
+  'Das war Partie Nr. {0} mit Freunden, über alle Tische gezählt.': ['That was game no. {0} with friends, counted across all tables.', 'C’était la partie n° {0} entre amis, toutes tables confondues.'],
+  '{0} Viertel, {1} Bank': ['{0} districts, {1} bank', '{0} quartiers, {1} banque'],
+  'Neue Partie': ['New game', 'Nouvelle partie'],
+  'Zum Start': ['To the start', 'Vers l’accueil'],
+  'Zurück in den Warteraum': ['Back to the lobby', 'Retour à la salle d’attente'],
+  'Raum verlassen': ['Leave room', 'Quitter la salle'],
+  'Wer den Raum eröffnet hat, startet die nächste Partie.': ['Whoever opened the room starts the next game.', 'Celui qui a ouvert la salle lance la partie suivante.'],
+  'Auslagen ansehen': ['View everyone’s properties', 'Voir les propriétés'],
+  'Gewonnen!': ['Won!', 'Gagné !'],
+  'Auslagen': ['Properties', 'Propriétés'],
+  'Straße': ['Street', 'Rue'],
+  'zählt fürs Viertel': ['counts for the district', 'compte pour le quartier'],
+  'eine von zwei Farben': ['one of two colours', 'une de deux couleurs'],
+  'Geld': ['Money', 'Argent'],
+  'kommt auf die Bank': ['goes into the bank', 'va en banque'],
+  'Aktion': ['Action', 'Action'],
+  'Einspruch!': ['Objection!', 'Objection\u00a0!'],
+  'Spielverlauf': ['Game log', 'Déroulé'],
+  'Schnelles Tempo': ['Fast pace', 'Rythme rapide'],
+  'Die Computergegner spielen zügiger.': ['The computer opponents play faster.', 'L’ordinateur joue plus vite.'],
+  '{0} spielt wieder selbst': ['{0} is playing again', '{0} rejoue lui-même'],
+  'Computer spielt für {0}': ['Computer plays for {0}', 'L’ordinateur joue pour {0}'],
+  'Partie abbrechen, zurück in den Warteraum': ['Abort game, back to the lobby', 'Abandonner la partie, retour à la salle d’attente'],
+  'Raumcode {0}': ['Room code {0}', 'Code de la salle {0}'],
+  'Partie Nr. {0} über alle Tische': ['game no. {0} across all tables', 'partie n° {0} toutes tables confondues'],
+  'Dieses Handy leitet gerade die Partie.': ['This phone is currently running the game.', 'Ce téléphone gère la partie en ce moment.'],
+  'Zum Start (Partie bleibt gespeichert)': ['To the start (game stays saved)', 'Vers l’accueil (partie enregistrée)'],
+  /* Karten */
+  'jede Farbe': ['any colour', 'toute couleur'],
+  '{0} oder {1}': ['{0} or {1}', '{0} ou {1}'],
+  'Eine der beiden Farben': ['One of the two colours', 'L’une des deux couleurs'],
+  'Ohne Wert': ['No value', 'Sans valeur'],
+  '+3 Mio. Miete': ['+3M rent', '+3 M loyer'],
+  '+4 Mio. Miete': ['+4M rent', '+4 M loyer'],
+  'Einer zahlt 5 Mio.': ['One pays 5M', 'Un paie 5 M'],
+  'Alle zahlen 2 Mio.': ['All pay 2M', 'Tous paient 2 M'],
+  'Zieh 2 Karten': ['Draw 2 cards', 'Pioche 2 cartes'],
+  'Eine Straße nehmen': ['Take a street', 'Prendre une rue'],
+  'Straßen tauschen': ['Swap streets', 'Échanger des rues'],
+  'Ganzes Viertel nehmen': ['Take a whole district', 'Prendre un quartier'],
+  'Aktion abwehren': ['Block an action', 'Bloquer une action'],
+  'Mit einer Miete': ['With a rent card', 'Avec un loyer'],
+  'Jede Farbe, ein Spieler': ['Any colour, one player', 'Toute couleur, un joueur'],
+  'Einer zahlt dir': ['One pays you', 'Un te paie'],
+  'Alle zahlen dir': ['All pay you', 'Tous te paient'],
+  'Joker (jede Farbe)': ['Wild (any colour)', 'Joker (toute couleur)'],
+  'Joker {0}/{1}': ['Wild {0}/{1}', 'Joker {0}/{1}'],
+  'Miete (jede Farbe)': ['Rent (any colour)', 'Loyer (toute couleur)'],
+  'Miete {0}/{1}': ['Rent {0}/{1}', 'Loyer {0}/{1}'],
+  'Nimm einem Mitspieler ein komplettes Viertel ab, samt Haus und Hotel.': ['Take a complete district from another player, house and hotel included.', 'Prends un quartier complet à un joueur, maison et hôtel compris.'],
+  'Wehrt eine Aktion gegen dich ab. Auch gegen einen Einspruch spielbar.': ['Blocks an action against you. Can also be played against an objection.', 'Bloque une action contre toi. Jouable aussi contre une objection.'],
+  'Nimm einem Mitspieler eine Straße weg, die nicht zu einem kompletten Viertel gehört.': ['Take a street from another player that isn’t part of a complete district.', 'Prends à un joueur une rue qui ne fait pas partie d’un quartier complet.'],
+  'Tausche eine deiner Straßen gegen eine fremde. Komplette Viertel sind tabu.': ['Swap one of your streets for someone else’s. Complete districts are off limits.', 'Échange une de tes rues contre celle d’un autre. Les quartiers complets sont intouchables.'],
+  'Ein Mitspieler zahlt dir 5 Mio.': ['One player pays you 5M.', 'Un joueur te paie 5 M.'],
+  'Alle zahlen dir 2 Mio.': ['Everyone pays you 2M.', 'Tout le monde te paie 2 M.'],
+  'Zieh 2 Karten.': ['Draw 2 cards.', 'Pioche 2 cartes.'],
+  'Auf ein komplettes Viertel: Miete plus 3 Mio. Nicht auf Bahnhöfe und Stadtwerke.': ['On a complete district: rent plus 3M. Not on stations or utilities.', 'Sur un quartier complet : loyer plus 3 M. Pas sur les gares ni les services.'],
+  'Auf ein komplettes Viertel mit Haus: Miete plus 4 Mio.': ['On a complete district with a house: rent plus 4M.', 'Sur un quartier complet avec maison : loyer plus 4 M.'],
+  'Doppelte Miete': ['Double rent', 'Loyer double'],
+  'Zusammen mit einer Miete spielen: Die Miete verdoppelt sich. Zählt als eigener Zug.': ['Play together with a rent card: the rent doubles. Counts as a play of its own.', 'À jouer avec un loyer : le loyer double. Compte comme un coup à part.'],
+  /* Viertel und Straßen */
+  'Altstadt': ['Old Town', 'Vieille Ville'],
+  'Kohlenweg': ['Coal Lane', 'Rue du Charbon'],
+  'Ziegelgasse': ['Brick Alley', 'Ruelle des Briques'],
+  'Hafen': ['Harbour', 'Port'],
+  'Möwenkai': ['Gull Quay', 'Quai des Mouettes'],
+  'Fischmarkt': ['Fish Market', 'Halle aux Poissons'],
+  'Leuchtturmweg': ['Lighthouse Road', 'Chemin du Phare'],
+  'Blütenviertel': ['Blossom Quarter', 'Quartier Fleuri'],
+  'Rosenhof': ['Rose Court', 'Cour des Roses'],
+  'Flamingoallee': ['Flamingo Avenue', 'Allée des Flamants'],
+  'Kirschblütenweg': ['Cherry Lane', 'Chemin des Cerisiers'],
+  'Markt': ['Market', 'Marché'],
+  'Kürbisgasse': ['Pumpkin Alley', 'Rue des Citrouilles'],
+  'Gewürzmarkt': ['Spice Market', 'Marché aux Épices'],
+  'Abendrotstraße': ['Sunset Street', 'Rue du Couchant'],
+  'Kiez': ['Kiez', 'Kiez'],
+  'Kinostraße': ['Cinema Street', 'Rue du Cinéma'],
+  'Neonallee': ['Neon Avenue', 'Allée des Néons'],
+  'Feuerwache': ['Fire Station', 'Caserne'],
+  'Sonnenhang': ['Sunny Slope', 'Les Coteaux'],
+  'Weinberg': ['Vineyard', 'Vignoble'],
+  'Sonnenwende': ['Solstice', 'Solstice'],
+  'Rapsfeld': ['Rapeseed Field', 'Champ de Colza'],
+  'Parkstadt': ['Park Town', 'Les Jardins'],
+  'Eichenring': ['Oak Ring', 'Rond des Chênes'],
+  'Rosengarten': ['Rose Garden', 'Roseraie'],
+  'Lindenallee': ['Linden Avenue', 'Allée des Tilleuls'],
+  'Seeblick': ['Lakeview', 'Vue-sur-Lac'],
+  'Uferpromenade': ['Promenade', 'Promenade'],
+  'Panoramahöhe': ['Panorama Heights', 'Belvédère'],
+  'Bahnhöfe': ['Stations', 'Gares'],
+  'Nordbahnhof': ['North Station', 'Gare du Nord'],
+  'Südbahnhof': ['South Station', 'Gare du Sud'],
+  'Ostbahnhof': ['East Station', 'Gare de l’Est'],
+  'Westbahnhof': ['West Station', 'Gare de l’Ouest'],
+  'Stadtwerke': ['Utilities', 'Services'],
+  'Kraftwerk': ['Power Plant', 'Centrale'],
+  'Wasserwerk': ['Waterworks', 'Usine des Eaux'],
+  /* Fehlermeldungen */
+  '2 bis 5 Spieler': ['2 to 5 players', '2 à 5 joueurs'],
+  'Unbekannter Zug': ['Unknown move', 'Coup inconnu'],
+  'Wirf zuerst Karten ab.': ['Discard cards first.', 'Défausse d’abord des cartes.'],
+  'Die Karte hast du nicht.': ['You don’t have that card.', 'Tu n’as pas cette carte.'],
+  'Du hast schon 3 Karten gespielt.': ['You’ve already played 3 cards.', 'Tu as déjà joué 3 cartes.'],
+  'Straßen kommen nicht auf die Bank.': ['Streets don’t go into the bank.', 'Les rues ne vont pas en banque.'],
+  'Das ist keine Straße.': ['That’s not a street.', 'Ce n’est pas une rue.'],
+  'Diese Farbe passt nicht.': ['That colour doesn’t fit.', 'Cette couleur ne convient pas.'],
+  'Die Karte liegt nicht bei dir.': ['That card isn’t yours.', 'Cette carte n’est pas chez toi.'],
+  'Nur Joker lassen sich umlegen.': ['Only wilds can be moved.', 'Seuls les jokers se déplacent.'],
+  'Wirf genau 1 Karte ab.': ['Discard exactly 1 card.', 'Défausse exactement 1 carte.'],
+  'Wirf genau {0} Karten ab.': ['Discard exactly {0} cards.', 'Défausse exactement {0} cartes.'],
+  'Diese Karten hast du nicht.': ['You don’t have those cards.', 'Tu n’as pas ces cartes.'],
+  'Diese Farbe steht nicht auf der Karte.': ['That colour isn’t on the card.', 'Cette couleur n’est pas sur la carte.'],
+  'Von dieser Farbe hast du keine Straße.': ['You have no street in that colour.', 'Tu n’as pas de rue de cette couleur.'],
+  'Doppelte Miete fehlt.': ['Double rent is missing.', 'Il manque le loyer double.'],
+  'Dafür reichen deine Züge nicht.': ['You don’t have enough plays left for that.', 'Il ne te reste pas assez de coups pour ça.'],
+  'Wähle, wer zahlen soll.': ['Choose who should pay.', 'Choisis qui doit payer.'],
+  'Das ist keine Aktion.': ['That’s not an action.', 'Ce n’est pas une action.'],
+  'Einen Einspruch spielst du, wenn jemand etwas gegen dich ausspielt. Oder leg ihn auf die Bank.': ['You play an objection when someone plays something against you. Or put it in the bank.', 'Tu joues une objection quand quelqu’un joue contre toi. Ou mets-la en banque.'],
+  'Doppelte Miete geht nur zusammen mit einer Miete.': ['Double rent only works together with a rent card.', 'Le loyer double ne se joue qu’avec un loyer.'],
+  'Das geht nur auf ein komplettes Viertel.': ['That only works on a complete district.', 'Possible uniquement sur un quartier complet.'],
+  'Auf Bahnhöfe und Stadtwerke wird nicht gebaut.': ['Stations and utilities can’t be built on.', 'On ne construit pas sur les gares ni les services.'],
+  'Dort steht schon ein Haus.': ['There’s already a house there.', 'Il y a déjà une maison.'],
+  'Erst ein Haus, dann ein Hotel.': ['First a house, then a hotel.', 'D’abord une maison, puis un hôtel.'],
+  'Dort steht schon ein Hotel.': ['There’s already a hotel there.', 'Il y a déjà un hôtel.'],
+  'Wähle, wem du etwas abnimmst.': ['Choose who you take from.', 'Choisis à qui tu prends.'],
+  'Diese Straße kannst du nicht nehmen.': ['You can’t take that street.', 'Tu ne peux pas prendre cette rue.'],
+  'Wähle, mit wem du tauschst.': ['Choose who you swap with.', 'Choisis avec qui échanger.'],
+  'Diese Straße kannst du nicht hergeben.': ['You can’t give away that street.', 'Tu ne peux pas céder cette rue.'],
+  'Wähle, wem du ein Viertel abnimmst.': ['Choose whose district you take.', 'Choisis à qui prendre un quartier.'],
+  'Das ist kein komplettes Viertel.': ['That’s not a complete district.', 'Ce n’est pas un quartier complet.'],
+  'Unbekannte Aktion': ['Unknown action', 'Action inconnue'],
+  'Du musst bezahlen.': ['You have to pay.', 'Tu dois payer.'],
+  'Damit kannst du nicht bezahlen.': ['You can’t pay with that.', 'Tu ne peux pas payer avec ça.'],
+  'Das reicht nicht: {0} von {1} Mio.': ['Not enough: {0} of {1}M.', 'Pas assez : {0} sur {1} M.'],
+  'Du hast keinen Einspruch.': ['You have no objection.', 'Tu n’as pas d’objection.'],
+  'Du hast keine Züge mehr für einen Einspruch.': ['You have no plays left for an objection.', 'Il ne te reste plus de coup pour une objection.'],
+  'Spiel einen Einspruch oder nimm es hin.': ['Play an objection or accept it.', 'Joue une objection ou accepte.'],
+  'Unbekannter Platz': ['Unknown seat', 'Place inconnue'],
+  'Die Partie läuft schon, und alle Plätze sind besetzt. Warte auf die nächste.': ['The game is already running and all seats are taken. Wait for the next one.', 'La partie a déjà commencé et toutes les places sont prises. Attends la suivante.'],
+  'Die Partie läuft schon. Such dir einen freien Platz aus.': ['The game is already running. Pick a free seat.', 'La partie a déjà commencé. Choisis une place libre.'],
+  'Der Raum ist voll (6 Spieler).': ['The room is full (6 players).', 'La salle est pleine (6 joueurs).'],
+  'Der Raum ist voll (5 Spieler).': ['The room is full (5 players).', 'La salle est pleine (5 joueurs).'],
+  'Du bist nicht in diesem Raum.': ['You’re not in this room.', 'Tu n’es pas dans cette salle.'],
+  'Ungültige Nachricht': ['Invalid message', 'Message invalide'],
+  'Nur wer den Raum eröffnet hat, ändert die Einstellungen.': ['Only whoever opened the room changes the settings.', 'Seul celui qui a ouvert la salle modifie les réglages.'],
+  'Die Partie läuft schon.': ['The game is already running.', 'La partie a déjà commencé.'],
+  'Nur wer den Raum eröffnet hat, startet die Partie.': ['Only whoever opened the room starts the game.', 'Seul celui qui a ouvert la salle lance la partie.'],
+  'Nur wer den Raum eröffnet hat, kann das.': ['Only whoever opened the room can do that.', 'Seul celui qui a ouvert la salle peut faire ça.'],
+  'Es läuft keine Partie.': ['No game is running.', 'Aucune partie en cours.'],
+  'Die Partie läuft noch.': ['The game is still running.', 'La partie est encore en cours.'],
+  'Dort sitzt schon ein Computer.': ['A computer is already sitting there.', 'Un ordinateur est déjà à cette place.'],
+  'Du spielst in dieser Partie nicht mit.': ['You’re not playing in this game.', 'Tu ne joues pas dans cette partie.'],
+  'Unbekannte Reaktion': ['Unknown reaction', 'Réaction inconnue'],
+  'Nicht so schnell.': ['Not so fast.', 'Pas si vite.'],
+  'Du': ['You', 'Toi'],
+  'Spieler': ['Players', 'Joueurs'],
+  '{0} {1}/{2}': ['{0} {1}/{2}', '{0} {1}/{2}'],
+  '{0} ({1}/{2})': ['{0} ({1}/{2})', '{0} ({1}/{2})'],
+  'Als {0}': ['As {0}', 'Comme {0}'],
+  '{0} spielt': ['{0} is playing', '{0} joue'],
+  'Du verlangst {0} von {1} ({2}).': ['You demand {0} from {1} ({2}).', 'Tu réclames {0} à {1} ({2}).'],
+  '{0} verlangt {1} von {2} ({3}).': ['{0} demands {1} from {2} ({3}).', '{0} réclame {1} à {2} ({3}).'],
+  'Ausgewählt: {0} von {1}': ['Selected: {0} of {1}', 'Sélectionné : {0} sur {1}'],
+  'Noch {0} von 3 Karten': ['{0} of 3 cards left', 'Encore {0} cartes sur 3'],
+  '{0} ({1}×, {2})': ['{0} ({1}×, {2})', '{0} ({1}×, {2})'],
+  'alle zahlen': ['all pay', 'tous paient'],
+  'wirkt sofort': ['takes effect at once', 'effet immédiat'],
+  'wehrt ab': ['blocks', 'bloque'],
+  'NÖ': ['NOPE', 'NON'],
+  'Doppelte': ['Double', 'Double'],
+  '{0} (Computer)': ['{0} (computer)', '{0} (ordinateur)'],
+  'Reaktion senden': ['Send reaction', 'Envoyer une réaction'],
+  'Deine Bank: {0}': ['Your bank: {0}', 'Ta banque : {0}'],
+});
+
+return module.exports;})(__req);
 __m["engine"]=(function(require){var module={exports:{}};var exports=module.exports;
 'use strict';
 /*
@@ -3470,6 +4276,9 @@ __m["cards"]=(function(require){var module={exports:{}};var exports=module.expor
  * Straßen sehen aus wie Straßenschilder: oben das Viertel in seiner Farbe, in der Mitte das Schild, unten die Miete.
  */
 const E = require('../shared/engine.js');
+const I18N = require('../client/i18n.js');
+/* Kartentexte gleich in der gewählten Sprache, damit die Schriftgröße zur Länge passt */
+const T = (s) => I18N.t(s);
 
 const INK = '#16202A';
 const PAPER = '#FFFFFF';
@@ -3509,6 +4318,8 @@ function valueBadge(v, light) {
 }
 
 function sign(text, y, sub) {
+  text = T(text);
+  if (sub) sub = T(sub);
   const fs = fit(text, 72, 17);
   return (
     `<rect x="8" y="${y}" width="84" height="34" rx="4.5" fill="${PAPER}" stroke="${INK}" stroke-width="2.6"/>` +
@@ -3523,7 +4334,7 @@ function ladder(color, y) {
   const set = E.SET[color];
   const n = set.n;
   const w = 84 / n;
-  let s = `<text x="50" y="${y}" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="8.5" fill="${INK}" fill-opacity="0.6">Miete</text>`;
+  let s = `<text x="50" y="${y}" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="8.5" fill="${INK}" fill-opacity="0.6">${T('Miete')}</text>`;
   for (let k = 0; k < n; k++) {
     const cx = 8 + w * k + w / 2;
     for (let i = 0; i <= k; i++) {
@@ -3537,6 +4348,7 @@ function ladder(color, y) {
 }
 
 function band(color, label) {
+  label = T(label);
   const c = COL[color];
   return (
     `<path d="M0.75 8.75 a8 8 0 0 1 8 -8 h82.5 a8 8 0 0 1 8 8 v25.5 h-98.5 z" fill="${c.bg}"/>` +
@@ -3564,9 +4376,9 @@ function wildSVG(c) {
   let s = top + valueBadge(c.value, true) + sign('Joker', 44, sub);
   if (!c.any) {
     /* beide Mietleitern ganz klein */
-    s += `<text x="50" y="112" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="8.5" fill="${INK}" fill-opacity="0.6">Eine der beiden Farben</text>`;
+    s += `<text x="50" y="112" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="8.5" fill="${INK}" fill-opacity="0.6">${T('Eine der beiden Farben')}</text>`;
     s += `<rect x="20" y="118" width="26" height="10" rx="3" fill="${COL[c.colors[0]].bg}"/><rect x="54" y="118" width="26" height="10" rx="3" fill="${COL[c.colors[1]].bg}"/>`;
-  } else s += `<text x="50" y="118" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="8.5" fill="${INK}" fill-opacity="0.6">Ohne Wert</text>`;
+  } else s += `<text x="50" y="118" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="8.5" fill="${INK}" fill-opacity="0.6">${T('Ohne Wert')}</text>`;
   return wrap(s);
 }
 
@@ -3597,18 +4409,19 @@ const GLYPH = {
 
 function actionSVG(c) {
   const a = E.ACTIONS[c.act];
-  const words = a.name.split(' ');
+  const aName = T(a.name);
+  const words = aName.split(' ');
   let s = valueBadge(c.value, true);
-  if (words.length === 1) s += `<text x="30" y="22" font-family="${FONT}" font-weight="800" font-size="${fit(a.name, 62, 17)}" fill="${SIGNAL}">${esc(a.name)}</text>`;
+  if (words.length === 1) s += `<text x="30" y="22" font-family="${FONT}" font-weight="800" font-size="${fit(aName, 62, 17)}" fill="${SIGNAL}">${esc(aName)}</text>`;
   else words.forEach((w, i) => (s += `<text x="30" y="${17 + i * 13}" font-family="${FONT}" font-weight="800" font-size="13.5" fill="${SIGNAL}">${esc(w)}</text>`));
   s += `<g transform="translate(0,4)">${GLYPH[c.act] || ''}</g>`;
-  s += `<text x="50" y="${c.act === 'house' || c.act === 'hotel' ? 120 : 122}" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="9" fill="#fff" fill-opacity="0.7">${esc(c.act === 'house' ? '+3 Mio. Miete' : c.act === 'hotel' ? '+4 Mio. Miete' : c.act === 'debt' ? 'Einer zahlt 5 Mio.' : c.act === 'birthday' ? 'Alle zahlen 2 Mio.' : c.act === 'go' ? 'Zieh 2 Karten' : c.act === 'sly' ? 'Eine Straße nehmen' : c.act === 'forced' ? 'Straßen tauschen' : c.act === 'breaker' ? 'Ganzes Viertel nehmen' : c.act === 'no' ? 'Aktion abwehren' : 'Mit einer Miete')}</text>`;
+  s += `<text x="50" y="${c.act === 'house' || c.act === 'hotel' ? 120 : 122}" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="9" fill="#fff" fill-opacity="0.7">${esc(T(c.act === 'house' ? '+3 Mio. Miete' : c.act === 'hotel' ? '+4 Mio. Miete' : c.act === 'debt' ? 'Einer zahlt 5 Mio.' : c.act === 'birthday' ? 'Alle zahlen 2 Mio.' : c.act === 'go' ? 'Zieh 2 Karten' : c.act === 'sly' ? 'Eine Straße nehmen' : c.act === 'forced' ? 'Straßen tauschen' : c.act === 'breaker' ? 'Ganzes Viertel nehmen' : c.act === 'no' ? 'Aktion abwehren' : 'Mit einer Miete'))}</text>`;
   return wrap(s, INK);
 }
 
 function rentSVG(c) {
   let s = valueBadge(c.value, true);
-  s += `<text x="30" y="23" font-family="${FONT}" font-weight="800" font-size="17" fill="${INK}">Miete</text>`;
+  s += `<text x="30" y="23" font-family="${FONT}" font-weight="800" font-size="17" fill="${INK}">${T('Miete')}</text>`;
   const cx = 50;
   const cy = 70;
   const r = 26;
@@ -3624,9 +4437,9 @@ function rentSVG(c) {
     s += `<path d="M${cx} ${cy} L${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z" fill="${COL[col].bg}"/>`;
   });
   s += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${INK}" stroke-width="2.2"/><circle cx="${cx}" cy="${cy}" r="9" fill="${PAPER}" stroke="${INK}" stroke-width="2"/>`;
-  const sub = c.any ? 'Jede Farbe, ein Spieler' : `${E.SET[c.colors[0]].name} oder ${E.SET[c.colors[1]].name}`;
+  const sub = T(c.any ? 'Jede Farbe, ein Spieler' : `${E.SET[c.colors[0]].name} oder ${E.SET[c.colors[1]].name}`);
   s += `<text x="50" y="114" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="${fit(sub, 84, 10)}" fill="${INK}" fill-opacity="0.75">${esc(sub)}</text>`;
-  s += `<text x="50" y="127" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="8.5" fill="${INK}" fill-opacity="0.55">${c.any ? 'Einer zahlt dir' : 'Alle zahlen dir'}</text>`;
+  s += `<text x="50" y="127" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="8.5" fill="${INK}" fill-opacity="0.55">${T(c.any ? 'Einer zahlt dir' : 'Alle zahlen dir')}</text>`;
   return wrap(s);
 }
 
@@ -7379,10 +8192,12 @@ const { GameHost } = require('../shared/host.js');
 const RM = require('../shared/room.js');
 const C = require('./cards.js');
 const Net = require('./net.js');
+const I18N = require('./i18n.js');
+const LANG = require('./lang.js');
 const QR = require('../vendor/qrcode.js');
 
 const APP = 'Kiezkönig';
-const VERSION = '1.1';
+const VERSION = '1.2';
 const REACTIONS = ['😂', '👏', '😱', '🙈', '😤', '🔥', 'Autsch', 'Danke'];
 /* Angaben für Impressum und Datenschutz, beim Bauen aus legal.json eingesetzt */
 const LEGAL = {"name":"Sebastian Straub","street":"Enzianweg 1","city":"89269 Vöhringen","email":"seba.straub99@gmail.com","phone":""};
@@ -7822,7 +8637,7 @@ function avatar(name, bot) {
 }
 
 function fmtNum(n) {
-  return n.toLocaleString('de-DE');
+  return n.toLocaleString(I18N.locale());
 }
 
 /* Eine Kachel pro Tisch: oben Plätze, darunter die Spieler, unten was man tun kann. */
@@ -7946,7 +8761,7 @@ function renderMpEnter(msg) {
     const parts = [];
     if (games) parts.push(`${fmtNum(games)} ${games === 1 ? 'Partie' : 'Partien'} mit Freunden`);
     if (devices) parts.push(`${fmtNum(devices)} ${devices === 1 ? 'Gerät war' : 'Geräte waren'} dabei`);
-    stats.textContent = 'Bisher ' + parts.join(', ') + '.';
+    stats.innerHTML = '<span>Bisher</span> ' + parts.map((x) => '<span>' + x + '</span>').join(', ') + '.';
     stats.hidden = false;
   });
   body.appendChild(legalLinks());
@@ -8161,7 +8976,9 @@ function renderLobby() {
     if (p.you) tags.push('du');
     if (p.owner) tags.push('hat eröffnet');
     if (!p.online) tags.push('nicht verbunden');
-    li.appendChild(el('span', 'tag', tags.join(', ')));
+    const tg = el('span', 'tag');
+    tg.innerHTML = tags.map((x) => '<span>' + esc(x) + '</span>').join(', ');
+    li.appendChild(tg);
     list.appendChild(li);
   });
   const lvl = LEVELS.find((l) => l.id === r.cfg.level) || LEVELS[1];
@@ -8219,7 +9036,9 @@ function renderLobby() {
   } else {
     const ow = r.players.find((p) => p.boss && p.online) || r.players.find((p) => p.owner);
     body.appendChild(el('p', 'lede', `Warte, bis ${ow ? ow.name : 'der Eröffner'} die Partie startet.`));
-    body.appendChild(el('p', 'hint', `${r.cfg.size} Plätze${r.cfg.open === false ? ', privater Tisch' : ''}.`));
+    const cfgP = el('p', 'hint');
+    cfgP.innerHTML = `<span>${r.cfg.size} Plätze</span>${r.cfg.open === false ? ', <span>privater Tisch</span>' : ''}.`;
+    body.appendChild(cfgP);
     body.appendChild(relay);
   }
   body.appendChild(legalLinks());
@@ -8449,7 +9268,9 @@ function renderFeed(g) {
     pile.innerHTML = '';
     if (S.pile) {
       pile.appendChild(cardEl(S.pile.c, 'mid'));
-      pile.appendChild(el('span', '', `${nameOf(g, S.pile.who)}: ${S.pile.word}`));
+      const pw = el('span', '');
+      pw.innerHTML = `<span>${esc(nameOf(g, S.pile.who))}</span>: <span>${esc(S.pile.word)}</span>`;
+      pile.appendChild(pw);
     } else {
       const back = el('div', 'card mid');
       back.innerHTML = C.backSVG();
@@ -9198,6 +10019,18 @@ function hasLegal() {
   return !!(LEGAL && LEGAL.name && LEGAL.street && LEGAL.city && LEGAL.email);
 }
 
+/* Rechtliches bleibt deutsch; in anderen Sprachen steht ein Hinweis davor. */
+function legalNote(w) {
+  w.setAttribute('data-no-i18n', '');
+  if (I18N.lang === 'de') return w;
+  const box = document.createElement('div');
+  const note = document.createElement('p');
+  note.className = 'hint';
+  note.textContent = 'Rechtliche Angaben gibt es nur auf Deutsch.';
+  box.append(note, w);
+  return box;
+}
+
 function openImpressum(back) {
   const w = el('div', 'legaltext');
   w.innerHTML =
@@ -9205,7 +10038,7 @@ function openImpressum(back) {
     `<section><h3>Kontakt</h3><p>E-Mail: ${esc(LEGAL.email)}${LEGAL.phone ? '<br>Telefon: ' + esc(LEGAL.phone) : ''}</p></section>` +
     `<section><h3>Verantwortlich für den Inhalt</h3><p>${esc(LEGAL.name)}, Anschrift wie oben</p></section>` +
     `<p class="hint">${APP} ist ein privates Projekt ohne Werbung und ohne Gewinnabsicht.</p>`;
-  openSheet('imp', 'Impressum', w, { back });
+  openSheet('imp', 'Impressum', legalNote(w), { back });
 }
 
 function openPrivacy(back) {
@@ -9221,7 +10054,7 @@ function openPrivacy(back) {
     `<section><h3>Keine weitere Auswertung</h3><p>Außer den beiden Zählern gibt es keine Analyse-Werkzeuge, keine Werbung und keine eingebundenen sozialen Netzwerke. Der Betreiber erhält keine Spieldaten und führt keine Nutzerprofile.</p></section>` +
     `<section><h3>Deine Rechte</h3><p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch sowie das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren. Der Betreiber speichert selbst keine Daten über einzelne Spieler. Anfragen richtest du an die oben genannte Adresse.</p></section>` +
     `<p class="hint">Stand: November 2026</p>`;
-  openSheet('ds', 'Datenschutz', w, { back });
+  openSheet('ds', 'Datenschutz', legalNote(w), { back });
 }
 
 function switchRow(title, sub, on, onToggle) {
@@ -9276,7 +10109,11 @@ function openMenu() {
     add('Impressum', () => openImpressum(openMenu));
     add('Datenschutz', () => openPrivacy(openMenu));
   }
-  if (S.room) menu.appendChild(el('p', 'hint', `Raumcode ${S.room.code}` + (S.room.nr ? `, Partie Nr. ${fmtNum(S.room.nr)} über alle Tische` : '') + (S.session && S.session.role === 'host' ? '. Dieses Handy leitet gerade die Partie.' : '.')));
+  if (S.room) {
+    const mh = el('p', 'hint');
+    mh.innerHTML = `<span>Raumcode ${S.room.code}</span>` + (S.room.nr ? `, <span>Partie Nr. ${fmtNum(S.room.nr)} über alle Tische</span>` : '') + (S.session && S.session.role === 'host' ? '. <span>Dieses Handy leitet gerade die Partie.</span>' : '.');
+    menu.appendChild(mh);
+  }
   add(solo ? 'Zum Start (Partie bleibt gespeichert)' : 'Raum verlassen', () => {
     if (!solo) store.del('kk.mp');
     leaveSession(true);
@@ -9324,6 +10161,12 @@ function autopilot() {
 
 /* ---------- Start der App ---------- */
 function init() {
+  I18N.init(LANG);
+  document.getElementById('hLang').appendChild(I18N.picker('langpick'));
+  I18N.onChange(() => {
+    $('fan').innerHTML = '';
+    renderHome();
+  });
   for (const b of document.querySelectorAll('[data-back]')) {
     b.innerHTML = ICON.back;
     b.onclick = goHome;

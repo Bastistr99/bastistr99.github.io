@@ -1456,13 +1456,53 @@ button.qr {
   transform: translateY(1px);
 }
 
+/* Sprachwahl */
+.topbar {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.topbar .hubback {
+  margin-bottom: 0;
+}
+#hLang {
+  margin-left: auto;
+}
+.langpick {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+}
+.langpick button {
+  min-width: 40px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink2, var(--ink));
+  font: 700 13.5px/1 var(--body, system-ui, sans-serif);
+  cursor: pointer;
+}
+.langpick button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+
 </style>
 </head>
 <body>
 <div id="app">
 
   <section id="home" class="screen home scroll">
-    <a id="hHub" class="hubback" href="./" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Alle Spiele</a>
+    <div class="topbar">
+      <a id="hHub" class="hubback" href="./" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Alle Spiele</a>
+      <div id="hLang"></div>
+    </div>
     <div class="fan" id="fan" aria-hidden="true"></div>
     <h1 class="wordmark">Zauberstich</h1>
     <p class="lede">Sag an, wie viele Stiche du machst. Punkte gibt es nur, wenn du genau triffst.</p>
@@ -1605,6 +1645,599 @@ button.qr {
 <script>
 (function(){
 var __m={};function __req(p){var k=p.replace(/^.*\//,'').replace(/\.js$/,'');if(!(k in __m))throw new Error('Modul fehlt: '+k);return __m[k];}
+__m["i18n"]=(function(require){var module={exports:{}};var exports=module.exports;
+'use strict';
+/*
+ * Übersetzer für alle Spiele auf bastistr99.github.io.
+ *
+ * Der Code bleibt deutsch. Jeder sichtbare Text, der im DOM landet, wird über ein Wörterbuch
+ * (Schlüssel = deutscher Text) in die gewählte Sprache gebracht. Texte mit wechselnden Teilen
+ * stehen als Muster mit {0}, {1} … im Wörterbuch; die eingesetzten Teile werden ihrerseits
+ * übersetzt, falls sie selbst ein Eintrag sind (z. B. „Du“).
+ *
+ * Die Sprache gilt für die ganze Domain (localStorage „bs.lang“): einmal wählen, alle Spiele folgen.
+ */
+const LANGS = [
+  { id: 'de', label: 'Deutsch', short: 'DE' },
+  { id: 'en', label: 'English', short: 'EN' },
+  { id: 'fr', label: 'Français', short: 'FR' },
+];
+const KEY = 'bs.lang';
+const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
+
+let lang = 'de';
+let dict = {};
+let patterns = [];
+const orig = new WeakMap(); /* Textknoten → { de, shown } */
+const origAttr = new WeakMap(); /* Element → { attr: { de, shown } } */
+let observer = null;
+const listeners = [];
+const miss = new Set();
+let audit = false;
+
+function detect() {
+  try {
+    const s = localStorage.getItem(KEY);
+    if (s && LANGS.some((l) => l.id === s)) return s;
+  } catch (e) {}
+  const nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'de';
+  const p = String(nav).slice(0, 2).toLowerCase();
+  if (p === 'de' || p === 'fr') return p;
+  return 'en';
+}
+
+function compile() {
+  patterns = [];
+  for (const k of Object.keys(dict)) {
+    if (!/\{\d+\}/.test(k)) continue;
+    const parts = k.split(/(\{\d+\})/);
+    let re = '^';
+    const order = [];
+    for (const part of parts) {
+      const m = /^\{(\d+)\}$/.exec(part);
+      if (m) {
+        re += '([\\s\\S]+?)';
+        order.push(+m[1]);
+      } else re += part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+    re += '$';
+    patterns.push({ re: new RegExp(re), order, key: k, weight: k.replace(/\{\d+\}/g, '').length });
+  }
+  patterns.sort((a, b) => b.weight - a.weight);
+}
+
+const idx = () => (lang === 'en' ? 0 : lang === 'fr' ? 1 : -1);
+
+/* Übersetzt einen ganzen deutschen Text (ohne führende/folgende Leerzeichen). null = unbekannt. */
+function lookup(s, depth) {
+  const i = idx();
+  if (i < 0) return s;
+  const e = dict[s];
+  if (e) return e[i] != null ? e[i] : s;
+  for (const p of patterns) {
+    const m = p.re.exec(s);
+    if (!m) continue;
+    const e2 = dict[p.key];
+    let out = e2[i];
+    if (out == null) return s;
+    p.order.forEach((n, j) => {
+      let v = m[j + 1];
+      if ((depth || 0) < 2) {
+        const sub = lookup(v, (depth || 0) + 1);
+        if (sub != null) v = sub;
+      }
+      out = out.split('{' + n + '}').join(v);
+    });
+    return out;
+  }
+  return null;
+}
+
+/* Für Code: t('Runde {0}', 3) */
+function t(s, ...args) {
+  if (audit && !known(s)) noteMiss(s);
+  let out = lang === 'de' ? s : lookup(s) ?? s;
+  args.forEach((a, n) => {
+    out = out.split('{' + n + '}').join(String(a));
+  });
+  return out;
+}
+
+function worth(s) {
+  return /[A-Za-zÄÖÜäöüß]{2,}/.test(s);
+}
+
+/* Prüfmodus: ist ein Text im Wörterbuch abgedeckt? Allgemeine Muster ({0} und {1}) zählen nur, wenn die Teile selbst passen. */
+function known(s, depth) {
+  if (!worth(s)) return true;
+  if (dict[s]) return true;
+  for (const p of patterns) {
+    const m = p.re.exec(s);
+    if (!m) continue;
+    if (p.weight > 5) return true;
+    if ((depth || 0) > 2) return false;
+    return m.slice(1).every((v) => known(v, (depth || 0) + 1));
+  }
+  return false;
+}
+
+function noteMiss(s) {
+  if (miss.has(s)) return;
+  miss.add(s);
+  if (typeof console !== 'undefined') console.debug('[i18n-miss] ' + s);
+}
+
+function trText(raw) {
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(raw);
+  const core = m[2];
+  if (!core || !worth(core)) return raw;
+  if (audit && !known(core)) noteMiss(core);
+  if (lang === 'de') return raw;
+  const out = lookup(core);
+  if (out == null) return raw;
+  return m[1] + out + m[3];
+}
+
+function skip(el) {
+  for (let n = el; n; n = n.parentNode) {
+    if (n.nodeType !== 1) continue;
+    const tag = n.nodeName;
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA') return true;
+    if (n.hasAttribute && n.hasAttribute('data-no-i18n')) return true;
+  }
+  return false;
+}
+
+function doText(node) {
+  if (skip(node.parentNode)) return;
+  let rec = orig.get(node);
+  const cur = node.nodeValue;
+  if (!rec || cur !== rec.shown) {
+    rec = { de: cur, shown: cur };
+    orig.set(node, rec);
+  }
+  const next = trText(rec.de);
+  if (next !== cur) node.nodeValue = next;
+  rec.shown = next;
+}
+
+function doAttrs(el) {
+  if (skip(el)) return;
+  let recs = origAttr.get(el);
+  for (const a of ATTRS) {
+    if (!el.hasAttribute(a)) continue;
+    const cur = el.getAttribute(a);
+    if (!recs) {
+      recs = {};
+      origAttr.set(el, recs);
+    }
+    let r = recs[a];
+    if (!r || cur !== r.shown) r = recs[a] = { de: cur, shown: cur };
+    const next = trText(r.de);
+    if (next !== cur) el.setAttribute(a, next);
+    r.shown = next;
+  }
+}
+
+function walkTree(root) {
+  if (!root) return;
+  if (root.nodeType === 3) return doText(root);
+  if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+  if (root.nodeType === 1) {
+    if (skip(root)) return;
+    doAttrs(root);
+  }
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let n = w.nextNode();
+  while (n) {
+    if (n.nodeType === 3) doText(n);
+    else doAttrs(n);
+    n = w.nextNode();
+  }
+}
+
+function onMutations(list) {
+  for (const m of list) {
+    if (m.type === 'characterData') doText(m.target);
+    else if (m.type === 'attributes') doAttrs(m.target);
+    else for (const n of m.addedNodes) walkTree(n);
+  }
+}
+
+function applyAll() {
+  document.documentElement.lang = lang;
+  if (document.title) {
+    if (!applyAll.title) applyAll.title = document.title;
+    document.title = lang === 'de' ? applyAll.title : lookup(applyAll.title) || applyAll.title;
+  }
+  walkTree(document.body);
+}
+
+function init(dictionary, opts) {
+  dict = dictionary || {};
+  audit = !!(opts && opts.audit) || (typeof location !== 'undefined' && /[?&]i18naudit/.test(location.search));
+  try {
+    if (localStorage.getItem('bs.i18naudit') === '1') audit = true;
+  } catch (e) {}
+  compile();
+  lang = detect();
+  applyAll();
+  if (!observer && typeof MutationObserver !== 'undefined') {
+    observer = new MutationObserver(onMutations);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  }
+  if (typeof window !== 'undefined') window.__i18n = { miss, get lang() { return lang; }, setLang };
+}
+
+function setLang(l) {
+  if (!LANGS.some((x) => x.id === l)) return;
+  lang = l;
+  try {
+    localStorage.setItem(KEY, l);
+  } catch (e) {}
+  applyAll();
+  for (const f of listeners) f(l);
+}
+
+function onChange(f) {
+  listeners.push(f);
+}
+
+/* Zahlen im Format der Sprache */
+function locale() {
+  return lang === 'en' ? 'en-GB' : lang === 'fr' ? 'fr-FR' : 'de-DE';
+}
+
+/* Kleine Sprachwahl: drei Knöpfe DE / EN / FR. cls = Klasse der Gruppe aus dem Stil des Spiels. */
+function picker(cls) {
+  const box = document.createElement('div');
+  box.className = cls || 'langpick';
+  box.setAttribute('role', 'group');
+  box.setAttribute('data-no-i18n', '');
+  box.setAttribute('aria-label', 'Sprache / Language / Langue');
+  const draw = () => {
+    box.innerHTML = '';
+    for (const l of LANGS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = l.short;
+      b.title = l.label;
+      b.setAttribute('aria-label', l.label);
+      b.setAttribute('aria-pressed', String(l.id === lang));
+      b.onclick = () => {
+        setLang(l.id);
+        draw();
+      };
+      box.appendChild(b);
+    }
+  };
+  draw();
+  onChange(draw);
+  return box;
+}
+
+/* Nur beim Bauen (Node, ohne Seite): Wörterbuch und Sprache setzen, um Texte vorab zu übersetzen */
+function _use(dictionary, l) {
+  dict = dictionary || {};
+  compile();
+  lang = l;
+}
+
+module.exports = { init, t, setLang, _use, onChange, picker, locale, LANGS, get lang() { return lang; }, lookup, _miss: miss };
+
+return module.exports;})(__req);
+__m["lang-common"]=(function(require){var module={exports:{}};var exports=module.exports;
+'use strict';
+/* Texte, die in allen Spielen gleich sind (Startseiten-Link, Rechtliches, Mehrspieler-Verbindung). */
+module.exports = {
+  'Alle Spiele': ['All games', 'Tous les jeux'],
+  'Impressum': ['Legal notice', 'Mentions légales'],
+  'Datenschutz': ['Privacy', 'Confidentialité'],
+  'Rechtliche Angaben gibt es nur auf Deutsch.': ['Legal information is only available in German.', 'Les informations légales ne sont disponibles qu’en allemand.'],
+  'Zurück': ['Back', 'Retour'],
+  'Schließen': ['Close', 'Fermer'],
+  'Menü': ['Menu', 'Menu'],
+  'Version {0}': ['Version {0}', 'Version {0}'],
+  'Version': ['Version', 'Version'],
+  'Sprache': ['Language', 'Langue'],
+  'QR-Code zum Beitreten': ['QR code to join', 'QR code pour rejoindre'],
+  'QR-Code vergrößern': ['Enlarge QR code', 'Agrandir le QR code'],
+  'Weiterspielen': ['Continue', 'Reprendre'],
+  'Link kopiert.': ['Link copied.', 'Lien copié.'],
+  'Kein Relay erreichbar. Prüfe deine Internetverbindung und versuche es noch einmal.': ['No relay reachable. Check your internet connection and try again.', 'Aucun relais joignable. Vérifie ta connexion internet et réessaie.'],
+  'Der Relay für diesen Raum ist von deinem Netz aus nicht erreichbar. Prüfe deine Verbindung oder wechsle das Netz (WLAN oder mobile Daten).': ['The relay for this room can’t be reached from your network. Check your connection or switch networks (Wi-Fi or mobile data).', 'Le relais de cette salle est injoignable depuis ton réseau. Vérifie ta connexion ou change de réseau (Wi-Fi ou données mobiles).'],
+  'Der Raumcode hat 5 Buchstaben.': ['The room code has 5 letters.', 'Le code de salle compte 5 lettres.'],
+  'Raum nicht gefunden. Stimmt der Code, und ist der Raum noch offen?': ['Room not found. Is the code right and is the room still open?', 'Salle introuvable. Le code est-il correct et la salle encore ouverte ?'],
+  'Raum nicht gefunden. Vielleicht ist die Partie schon vorbei.': ['Room not found. Maybe the game is already over.', 'Salle introuvable. La partie est peut-être déjà terminée.'],
+  'Beitritt abgelehnt': ['Join refused', 'Accès refusé'],
+  'Du bist nicht mehr in diesem Raum.': ['You’re no longer in this room.', 'Tu n’es plus dans cette salle.'],
+  'Keine Antwort vom Raum. Prüfe deine Verbindung.': ['No answer from the room. Check your connection.', 'Pas de réponse de la salle. Vérifie ta connexion.'],
+  'Verbindung unterbrochen. Verbinde neu …': ['Connection lost. Reconnecting …', 'Connexion perdue. Reconnexion …'],
+  'Gast': ['Guest', 'Invité'],
+  'Abbrechen': ['Cancel', 'Annuler'],
+  'Teilen geht hier leider nicht': ['Sharing isn’t possible here', 'Partage impossible ici'],
+  'Verbunden über {0}.': ['Connected via {0}.', 'Connecté via {0}.'],
+};
+
+return module.exports;})(__req);
+__m["lang"]=(function(require){var module={exports:{}};var exports=module.exports;
+'use strict';
+/* Zauberstich: deutsch → [Englisch, Französisch]. {0}, {1} … sind wechselnde Teile. */
+module.exports = Object.assign({}, require('./lang-common.js'), {
+  'Stichspiel mit Ansage: allein gegen Computergegner oder mit Freunden, jeder am eigenen Handy.': ['Trick-taking game with bids: solo against computer opponents or with friends, each on their own phone.', 'Jeu de plis avec annonces : seul contre l’ordinateur ou entre amis, chacun sur son téléphone.'],
+  'Sag an, wie viele Stiche du machst. Punkte gibt es nur, wenn du genau triffst.': ['Bid how many tricks you’ll take. You only score if you hit it exactly.', 'Annonce combien de plis tu vas faire. Tu ne marques que si tu tombes pile.'],
+  'Allein gegen den Computer': ['Solo against the computer', 'Seul contre l’ordinateur'],
+  'Mit Freunden spielen': ['Play with friends', 'Jouer entre amis'],
+  'Regeln und Karten': ['Rules and cards', 'Règles et cartes'],
+  'Allein spielen': ['Play solo', 'Jouer seul'],
+  'Spieler am Tisch': ['Players at the table', 'Joueurs à la table'],
+  'Stärke der Computergegner': ['Computer strength', 'Niveau de l’ordinateur'],
+  'Länge der Partie': ['Game length', 'Durée de la partie'],
+  'Verdeckte Ansage': ['Secret bids', 'Annonces secrètes'],
+  'Alle wählen gleichzeitig und geheim. Aufgedeckt wird, wenn jeder angesagt hat.': ['Everyone picks at the same time in secret. Bids are revealed once everyone has bid.', 'Tout le monde choisit en même temps et en secret. On révèle quand chacun a annoncé.'],
+  'Variante Plus/Minus 1': ['Plus/minus 1 variant', 'Variante plus/moins 1'],
+  'Die Ansagen dürfen zusammen nicht genau aufgehen. Wer zuletzt ansagt, muss ausweichen.': ['The bids may not add up exactly. Whoever bids last has to avoid that number.', 'La somme des annonces ne doit pas tomber juste. Le dernier à annoncer doit l’éviter.'],
+  'Die Ansagen dürfen zusammen nicht genau aufgehen.': ['The bids may not add up exactly.', 'La somme des annonces ne doit pas tomber juste.'],
+  'Geber wählt den Trumpf': ['Dealer picks trump', 'Le donneur choisit l’atout'],
+  'Gilt, wenn ein Zauberer aufgedeckt wird (Originalregel). Ausgeschaltet wird die Trumpffarbe dann ausgelost.': ['Applies when a Wizard is turned up (original rule). When off, the trump suit is drawn at random.', 'S’applique quand un Sorcier est retourné (règle originale). Désactivé, l’atout est tiré au sort.'],
+  'Partie starten': ['Start game', 'Lancer la partie'],
+  'Mit Freunden': ['With friends', 'Entre amis'],
+  'Die Karten': ['The cards', 'Les cartes'],
+  '60 Karten: die Werte 1 bis 13 in vier Farben, dazu 4 Zauberer und 4 Narren. Den Wert einer Karte siehst du auch am Bild: Je höher die Karte, desto größer das Feuer, desto höher das Wasser, desto mehr Blätter und Strahlen.': ['60 cards: values 1 to 13 in four suits, plus 4 Wizards and 4 Jesters. You can also read a card’s value from its picture: the higher the card, the bigger the fire, the higher the water, the more leaves and rays.', '60 cartes : les valeurs 1 à 13 dans quatre couleurs, plus 4 Sorciers et 4 Bouffons. La valeur se lit aussi sur l’image : plus la carte est haute, plus le feu est grand, plus l’eau monte, plus il y a de feuilles et de rayons.'],
+  'Runden': ['Rounds', 'Manches'],
+  'In Runde 1 bekommt jeder eine Karte, in Runde 2 zwei, und so weiter. Zu dritt sind es 20 Runden, zu viert 15, zu fünft 12, zu sechst 10.': ['In round 1 everyone gets one card, in round 2 two, and so on. With three players there are 20 rounds, with four 15, with five 12, with six 10.', 'À la manche 1 chacun reçoit une carte, à la manche 2 deux, et ainsi de suite. À trois il y a 20 manches, à quatre 15, à cinq 12, à six 10.'],
+  'Trumpf': ['Trump', 'Atout'],
+  'Nach dem Geben wird die nächste Karte aufgedeckt. Ihre Farbe ist Trumpf. Liegt ein Narr auf, gibt es keinen Trumpf. Liegt ein Zauberer auf, wird die Trumpffarbe ausgelost. Nach der Originalregel wählt sie in diesem Fall der Geber, das lässt sich vor der Partie einschalten. In der letzten Runde sind alle Karten verteilt, dann gibt es ebenfalls keinen Trumpf.': ['After dealing, the next card is turned up. Its suit is trump. If it’s a Jester, there’s no trump. If it’s a Wizard, the trump suit is drawn at random. Under the original rule the dealer picks it instead; you can switch that on before the game. In the last round all cards are dealt, so there’s no trump either.', 'Après la donne, la carte suivante est retournée. Sa couleur est l’atout. Si c’est un Bouffon, pas d’atout. Si c’est un Sorcier, l’atout est tiré au sort. Selon la règle originale, c’est le donneur qui choisit ; activable avant la partie. À la dernière manche toutes les cartes sont distribuées, donc pas d’atout non plus.'],
+  'Ansage': ['Bidding', 'Annonce'],
+  'Reihum, beginnend links vom Geber, sagt jeder an, wie viele Stiche er in dieser Runde macht. Null ist erlaubt.': ['In turn, starting left of the dealer, everyone bids how many tricks they’ll take this round. Zero is allowed.', 'À tour de rôle, en commençant à gauche du donneur, chacun annonce combien de plis il fera dans la manche. Zéro est permis.'],
+  'Spielen': ['Playing', 'Jeu'],
+  'Wer links vom Geber sitzt, spielt aus. Danach spielt immer aus, wer den letzten Stich gewonnen hat.': ['The player left of the dealer leads. After that, whoever won the last trick leads.', 'Le joueur à gauche du donneur entame. Ensuite, c’est celui qui a remporté le dernier pli qui entame.'],
+  'Die angespielte Farbe musst du bedienen. Hast du sie nicht, spielst du eine beliebige Karte.': ['You must follow the suit that was led. If you can’t, play any card.', 'Tu dois fournir la couleur demandée. Si tu ne l’as pas, joue n’importe quelle carte.'],
+  'Zauberer und Narr darfst du immer spielen, auch wenn du bedienen könntest.': ['You may always play a Wizard or a Jester, even if you could follow suit.', 'Tu peux toujours jouer un Sorcier ou un Bouffon, même si tu pouvais fournir.'],
+  'Liegt ein Zauberer als erste Karte, ist die Kartenwahl für alle frei. Liegt ein Narr als erste Karte, bestimmt die nächste Zahlenkarte die Farbe.': ['If a Wizard is led, everyone may play any card. If a Jester is led, the next number card sets the suit.', 'Si un Sorcier est joué en premier, chacun joue librement. Si c’est un Bouffon, la prochaine carte numérotée fixe la couleur.'],
+  'Wer den Stich bekommt': ['Who wins the trick', 'Qui remporte le pli'],
+  'Der erste Zauberer im Stich gewinnt immer.': ['The first Wizard in the trick always wins.', 'Le premier Sorcier du pli gagne toujours.'],
+  'Ohne Zauberer gewinnt der höchste Trumpf.': ['Without a Wizard, the highest trump wins.', 'Sans Sorcier, le plus fort atout gagne.'],
+  'Ohne Trumpf gewinnt die höchste Karte der angespielten Farbe.': ['Without trump, the highest card of the suit led wins.', 'Sans atout, la plus forte carte de la couleur demandée gagne.'],
+  'Ein Narr gewinnt nie. Liegen nur Narren, gewinnt der erste.': ['A Jester never wins. If only Jesters are played, the first one wins.', 'Un Bouffon ne gagne jamais. S’il n’y a que des Bouffons, le premier gagne.'],
+  'Wertung': ['Scoring', 'Décompte'],
+  'Ansage genau getroffen: 20 Punkte plus 10 für jeden Stich. Daneben gelegen: 10 Minuspunkte für jeden Stich zu viel oder zu wenig. Nach der letzten Runde gewinnt, wer die meisten Punkte hat.': ['Bid hit exactly: 20 points plus 10 per trick. Missed: minus 10 points for every trick too many or too few. After the last round, the most points wins.', 'Annonce réussie : 20 points plus 10 par pli. Ratée : moins 10 points par pli en trop ou en moins. Après la dernière manche, le plus de points gagne.'],
+  'Anzeige am Tisch': ['At the table', 'Affichage à la table'],
+  'Die Kreise neben einem Namen zeigen die Ansage. Ein gefüllter Kreis ist ein gewonnener Stich, ein leerer fehlt noch, ein roter ist einer zu viel. Der Geber trägt ein G.': ['The circles next to a name show the bid. A filled circle is a trick won, an empty one is still missing, a red one is one too many. The dealer is marked with a D.', 'Les cercles à côté d’un nom montrent l’annonce. Un cercle plein est un pli gagné, un vide manque encore, un rouge est un de trop. Le donneur porte un D.'],
+  'Kurze Partie': ['Short game', 'Partie courte'],
+  'Statt aller Runden werden 8 gespielt. Die Kartenzahl steigt in größeren Schritten von einer Karte bis zur vollen Hand, zu viert zum Beispiel 1, 3, 5, 7, 9, 11, 13 und 15 Karten.': ['Instead of all rounds, 8 are played. The number of cards rises in bigger steps from one card to a full hand, with four players e.g. 1, 3, 5, 7, 9, 11, 13 and 15 cards.', 'Au lieu de toutes les manches, on en joue 8. Le nombre de cartes augmente par paliers d’une carte à la main complète, à quatre par exemple 1, 3, 5, 7, 9, 11, 13 et 15 cartes.'],
+  'Variante Verdeckte Ansage': ['Secret bids variant', 'Variante annonces secrètes'],
+  'Alle wählen ihre Ansage gleichzeitig und geheim. Erst wenn jeder gewählt hat, werden die Ansagen aufgedeckt. Plus/Minus 1 ist dann nicht möglich.': ['Everyone picks their bid at the same time in secret. Bids are only revealed once everyone has chosen. Plus/minus 1 isn’t possible then.', 'Chacun choisit son annonce en même temps et en secret. Les annonces ne sont révélées qu’une fois que tout le monde a choisi. Plus/moins 1 n’est alors pas possible.'],
+  'Die Summe aller Ansagen darf nicht der Zahl der Stiche entsprechen. Wer zuletzt ansagt, kann eine Zahl deshalb nicht wählen. So trifft nie die ganze Runde.': ['The sum of all bids may not equal the number of tricks. So whoever bids last can’t pick one number. That way the whole table can never all be right.', 'La somme des annonces ne peut pas égaler le nombre de plis. Le dernier à annoncer ne peut donc pas choisir un nombre. Ainsi, toute la table ne peut jamais réussir.'],
+  'Zauberstich ist ein privates Projekt ohne Werbung und ohne Nutzerprofile. Gezählt wird nur, wie viele Partien mit Freunden gespielt werden, ohne Namen. Schrift: Big Shoulders Display, SIL Open Font License. QR-Code: qrcode-generator von Kazuhiko Arase, MIT-Lizenz.': ['Zauberstich is a private project without ads or user profiles. The only thing counted is how many games are played with friends, without names. Font: Big Shoulders Display, SIL Open Font License. QR code: qrcode-generator by Kazuhiko Arase, MIT licence.', 'Zauberstich est un projet privé sans publicité ni profils. On compte seulement le nombre de parties jouées entre amis, sans noms. Police : Big Shoulders Display, SIL Open Font License. QR code : qrcode-generator de Kazuhiko Arase, licence MIT.'],
+  'Autsch': ['Ouch', 'Aïe'],
+  'Danke': ['Thanks', 'Merci'],
+  'Lehrling': ['Apprentice', 'Apprenti'],
+  'Spielt nach Gefühl und verschätzt sich öfter.': ['Plays on gut feeling and often misjudges.', 'Joue au feeling et se trompe souvent.'],
+  'Geselle': ['Journeyman', 'Compagnon'],
+  'Sagt überlegt an und spielt solide.': ['Bids carefully and plays solidly.', 'Annonce avec réflexion et joue solidement.'],
+  'Meister': ['Master', 'Maître'],
+  'Rechnet mögliche Kartenverteilungen durch und ist schwer zu schlagen.': ['Works through possible card distributions and is hard to beat.', 'Calcule les répartitions possibles des cartes et est difficile à battre.'],
+  'Großmeister': ['Grandmaster', 'Grand maître'],
+  'Rechnet länger und liest aus euren Ansagen, wer welche Karten haben dürfte. Holt im Schnitt mehr Punkte als der Meister.': ['Thinks longer and reads from your bids who is likely to hold which cards. Scores more on average than the Master.', 'Réfléchit plus longtemps et déduit de vos annonces qui a probablement quelles cartes. Marque en moyenne plus que le Maître.'],
+  '{0} übernimmt den Platz von {1}.': ['{0} takes over {1}’s seat.', '{0} prend la place de {1}.'],
+  'Das Handy, das die Partie leitet, antwortet nicht. Gleich übernimmt ein anderes.': ['The phone running the game isn’t responding. Another one will take over shortly.', 'Le téléphone qui gère la partie ne répond pas. Un autre va prendre le relais.'],
+  'Zurück in Raum {0}': ['Back to room {0}', 'Retour à la salle {0}'],
+  'Zurück in Raum {0} …': ['Back to room {0} …', 'Retour à la salle {0} …'],
+  'Weiterspielen (Runde {0} von {1})': ['Continue (round {0} of {1})', 'Reprendre (manche {0} sur {1})'],
+  'Du und {0} Computergegner.': ['You and {0} computer opponents.', 'Toi et {0} adversaires ordinateur.'],
+  'Voll ({0} Runden)': ['Full ({0} rounds)', 'Complète ({0})'],
+  'Kurz (8 Runden)': ['Short (8 rounds)', 'Courte (8)'],
+  'Karten je Runde: {0}.': ['Cards per round: {0}.', 'Cartes par manche : {0}.'],
+  'Jede Runde eine Karte mehr, von 1 bis {0}.': ['One more card each round, from 1 to {0}.', 'Une carte de plus à chaque manche, de 1 à {0}.'],
+  'Kurz': ['Short', 'Courte'],
+  'Verdeckt': ['Secret', 'Secrètes'],
+  '{0} Runden': ['{0} rounds', '{0} manches'],
+  'frei': ['free', 'libre'],
+  'Beitreten': ['Join', 'Rejoindre'],
+  'Voll, startet gleich': ['Full, starting soon', 'Complète, ça commence'],
+  'Partie vorbei': ['Game over', 'Partie terminée'],
+  'Runde {0} von {1}': ['Round {0} of {1}', 'Manche {0} sur {1}'],
+  'Platz übernehmen': ['Take a seat', 'Prendre une place'],
+  'Tisch von {0}, ein Platz frei. Beitreten': ['{0}’s table, one seat free. Join', 'Table de {0}, une place libre. Rejoindre'],
+  'Tisch von {0}, {1} Plätze frei. Beitreten': ['{0}’s table, {1} seats free. Join', 'Table de {0}, {1} places libres. Rejoindre'],
+  'Laufende Partie, {0}. Ein Platz zu übernehmen': ['Game in progress, {0}. One seat to take over', 'Partie en cours, {0}. Une place à reprendre'],
+  'Laufende Partie, {0}. {1} Plätze zu übernehmen': ['Game in progress, {0}. {1} seats to take over', 'Partie en cours, {0}. {1} places à reprendre'],
+  'Tisch von {0}. {1}': ['{0}’s table. {1}', 'Table de {0}. {1}'],
+  'In dieser Vorschau gibt es keinen Mehrspieler. Er läuft in der Version, die du selbst hochlädst.': ['There’s no multiplayer in this preview. It runs in the version you upload yourself.', 'Pas de multijoueur dans cet aperçu. Il fonctionne dans la version que tu mets en ligne.'],
+  'Neuen Tisch eröffnen': ['Open a new table', 'Ouvrir une nouvelle table'],
+  'Link und QR-Code für deine Freunde': ['Link and QR code for your friends', 'Lien et QR code pour tes amis'],
+  'Suche offene Tische …': ['Looking for open tables …', 'Recherche de tables ouvertes …'],
+  'Gerade spielt sonst niemand. Eröffne einen Tisch, dann sehen ihn alle hier.': ['Nobody else is playing right now. Open a table and everyone will see it here.', 'Personne d’autre ne joue en ce moment. Ouvre une table et tout le monde la verra ici.'],
+  'Mit Raumcode beitreten': ['Join with a room code', 'Rejoindre avec un code'],
+  '{0} Partie mit Freunden': ['{0} game with friends', '{0} partie entre amis'],
+  '{0} Partien mit Freunden': ['{0} games with friends', '{0} parties entre amis'],
+  '{0} Gerät war dabei': ['{0} device took part', '{0} appareil a participé'],
+  '{0} Geräte waren dabei': ['{0} devices took part', '{0} appareils ont participé'],
+  'Bisher': ['So far', 'Jusqu’ici'],
+  'Raum wird eröffnet …': ['Opening room …', 'Ouverture de la salle …'],
+  'Der Raum konnte nicht eröffnet werden.': ['The room couldn’t be opened.', 'Impossible d’ouvrir la salle.'],
+  'Du setzt dich …': ['Taking your seat …', 'Tu t’installes …'],
+  'Verbinde mit Raum {0} …': ['Connecting to room {0} …', 'Connexion à la salle {0} …'],
+  'Die Partie läuft schon. Setz dich auf einen dieser Plätze und spiel mit seinen Karten und Punkten weiter.': ['The game is already running. Take one of these seats and continue with its cards and points.', 'La partie a déjà commencé. Prends une de ces places et continue avec ses cartes et ses points.'],
+  'Computer': ['Computer', 'Ordinateur'],
+  'hat den Tisch verlassen': ['left the table', 'a quitté la table'],
+  'Platz von {0} übernehmen, {1} Punkte': ['Take over {0}’s seat, {1} points', 'Prendre la place de {0}, {1} points'],
+  'Zurück zu den Tischen': ['Back to the tables', 'Retour aux tables'],
+  'Der Raum ist nicht mehr erreichbar.': ['The room can no longer be reached.', 'La salle n’est plus joignable.'],
+  'Raumcode': ['Room code', 'Code de la salle'],
+  'Mit der Kamera scannen oder Raumcode {0} eingeben.': ['Scan with the camera or enter room code {0}.', 'Scanne avec l’appareil photo ou saisis le code {0}.'],
+  'Link an Freunde schicken': ['Send link to friends', 'Envoyer le lien aux amis'],
+  'hat eröffnet': ['opened it', 'a ouvert'],
+  'Am Tisch: {0} Plätze': ['At the table: {0} seats', 'À la table : {0} places'],
+  'Partie starten ({0} Runden)': ['Start game ({0} rounds)', 'Lancer la partie ({0} manches)'],
+  'Plätze am Tisch': ['Seats at the table', 'Places à la table'],
+  'Freie Plätze übernimmt der Computer.': ['The computer takes the free seats.', 'L’ordinateur prend les places libres.'],
+  'Plus/Minus 1 geht nicht zusammen mit verdeckter Ansage.': ['Plus/minus 1 doesn’t work together with secret bids.', 'Plus/moins 1 n’est pas compatible avec les annonces secrètes.'],
+  'Offener Tisch': ['Open table', 'Table ouverte'],
+  'Alle sehen ihn unter „Mit Freunden“ und können sich setzen. Aus: nur mit Link, QR-Code oder Raumcode.': ['Everyone sees it under “With friends” and can sit down. Off: only via link, QR code or room code.', 'Tout le monde la voit dans « Entre amis » et peut s’asseoir. Désactivé : seulement par lien, QR code ou code.'],
+  'Legt jemand sein Handy weg, läuft die Partie auf den anderen weiter.': ['If someone puts their phone away, the game keeps running on the others.', 'Si quelqu’un pose son téléphone, la partie continue sur les autres.'],
+  'der Eröffner': ['the host', 'l’hôte'],
+  'Warte, bis {0} die Partie startet.': ['Wait until {0} starts the game.', 'Attends que {0} lance la partie.'],
+  '{0} Plätze': ['{0} seats', '{0} places'],
+  '8 Runden (kurze Partie)': ['8 rounds (short game)', '8 manches (partie courte)'],
+  'verdeckte Ansage': ['secret bids', 'annonces secrètes'],
+  'Geber wählt den Trumpf bei aufgedecktem Zauberer': ['dealer picks trump when a Wizard is turned up', 'le donneur choisit l’atout si un Sorcier est retourné'],
+  'privater Tisch': ['private table', 'table privée'],
+  'überlegt': ['thinking', 'réfléchit'],
+  'Wähle die Trumpffarbe': ['Pick the trump suit', 'Choisis l’atout'],
+  '{0} wählt die Trumpffarbe': ['{0} is picking the trump suit', '{0} choisit l’atout'],
+  'Deine verdeckte Ansage': ['Your secret bid', 'Ton annonce secrète'],
+  'Warte auf die letzte Ansage': ['Waiting for the last bid', 'En attente de la dernière annonce'],
+  'Warte auf {0} Ansagen': ['Waiting for {0} bids', 'En attente de {0} annonces'],
+  'Deine Ansage': ['Your bid', 'Ton annonce'],
+  '{0} sagt an': ['{0} is bidding', '{0} annonce'],
+  '{0} ist dran': ['{0}’s turn', 'Au tour de {0}'],
+  'Du spielst aus': ['You lead', 'Tu entames'],
+  'Du bist dran: {0} bedienen': ['Your turn: follow {0}', 'À toi : fournis {0}'],
+  'Du bist dran': ['Your turn', 'À toi'],
+  'Der Stich geht an dich': ['You win the trick', 'Tu remportes le pli'],
+  'Der Stich geht an {0}': ['{0} wins the trick', '{0} remporte le pli'],
+  'Runde beendet': ['Round over', 'Manche terminée'],
+  'Partie beendet': ['Game over', 'Partie terminée'],
+  'Nr. {0}': ['No. {0}', 'N° {0}'],
+  'Partie Nr. {0} mit Freunden, über alle Tische gezählt': ['Game no. {0} with friends, counted across all tables', 'Partie n° {0} entre amis, toutes tables confondues'],
+  '{0} Stich, verdeckte Ansage': ['{0} trick, secret bids', '{0} pli, annonces secrètes'],
+  '{0} Stiche, verdeckte Ansage': ['{0} tricks, secret bids', '{0} plis, annonces secrètes'],
+  '{0} Stich zu vergeben': ['{0} trick to win', '{0} pli à gagner'],
+  '{0} Stiche zu vergeben': ['{0} tricks to win', '{0} plis à gagner'],
+  'Bisher angesagt: {0} von {1}': ['Bid so far: {0} of {1}', 'Annoncé jusqu’ici : {0} sur {1}'],
+  'Angesagt: {0} von {1}': ['Bid: {0} of {1}', 'Annoncé : {0} sur {1}'],
+  'wird gewählt': ['being picked', 'en cours de choix'],
+  'keiner': ['none', 'aucun'],
+  '(Computer)': ['(computer)', '(ordinateur)'],
+  'Geber': ['Dealer', 'Donneur'],
+  'G': ['D', 'D'],
+  'Z': ['W', 'S'],
+  'N': ['J', 'B'],
+  'Reaktion senden': ['Send reaction', 'Envoyer une réaction'],
+  'Du wählst den Trumpf': ['You pick trump', 'Tu choisis l’atout'],
+  'Ein Zauberer wurde aufgedeckt. Als Geber bestimmst du die Trumpffarbe.': ['A Wizard was turned up. As dealer you pick the trump suit.', 'Un Sorcier a été retourné. En tant que donneur, tu choisis l’atout.'],
+  'Wie viele Stiche machst du?': ['How many tricks will you take?', 'Combien de plis vas-tu faire ?'],
+  'Bisher angesagt: {0} von {1}.': ['Bid so far: {0} of {1}.', 'Annoncé jusqu’ici : {0} sur {1}.'],
+  'Du sagst als Erster an. Es gibt 1 Stich.': ['You bid first. There is 1 trick.', 'Tu annonces en premier. Il y a 1 pli.'],
+  'Du sagst als Erster an. Es gibt {0} Stiche.': ['You bid first. There are {0} tricks.', 'Tu annonces en premier. Il y a {0} plis.'],
+  'Es gibt 1 Stich. Alle wählen geheim, aufgedeckt wird am Schluss.': ['There is 1 trick. Everyone picks in secret, revealed at the end.', 'Il y a 1 pli. Chacun choisit en secret, on révèle à la fin.'],
+  'Es gibt {0} Stiche. Alle wählen geheim, aufgedeckt wird am Schluss.': ['There are {0} tricks. Everyone picks in secret, revealed at the end.', 'Il y a {0} plis. Chacun choisit en secret, on révèle à la fin.'],
+  'Die {0} ist für dich gesperrt (Plus/Minus 1).': ['{0} is blocked for you (plus/minus 1).', 'Le {0} t’est interdit (plus/moins 1).'],
+  'Ansage wählen': ['Choose a bid', 'Choisis ton annonce'],
+  '1 Stich ansagen': ['Bid 1 trick', 'Annoncer 1 pli'],
+  '{0} Stiche ansagen': ['Bid {0} tricks', 'Annoncer {0} plis'],
+  'Du musst {0} bedienen.': ['You must follow {0}.', 'Tu dois fournir {0}.'],
+  'Diese Karte geht gerade nicht.': ['You can’t play that card right now.', 'Cette carte n’est pas jouable maintenant.'],
+  '{0} angesagt, {1} gemacht': ['bid {0}, took {1}', 'annoncé {0}, fait {1}'],
+  'Warte auf {0}': ['Waiting for {0}', 'En attente de {0}'],
+  'Gleich geht es weiter': ['Continuing shortly', 'Ça reprend bientôt'],
+  'Endstand ansehen': ['See final score', 'Voir le classement final'],
+  'Nächste Runde': ['Next round', 'Manche suivante'],
+  'Block ansehen': ['View score sheet', 'Voir la feuille de score'],
+  'Runde {0} gewertet': ['Round {0} scored', 'Manche {0} comptée'],
+  'Geteilter Sieg für dich': ['Shared win for you', 'Victoire partagée pour toi'],
+  'Du gewinnst die Partie': ['You win the game', 'Tu gagnes la partie'],
+  '{0} und {1} teilen sich den Sieg': ['{0} and {1} share the win', '{0} et {1} se partagent la victoire'],
+  '{0} gewinnt die Partie': ['{0} wins the game', '{0} gagne la partie'],
+  '{0} von {1} Ansagen getroffen': ['{0} of {1} bids hit', '{0} annonces réussies sur {1}'],
+  'Neue Partie': ['New game', 'Nouvelle partie'],
+  'Zurück in den Warteraum': ['Back to the lobby', 'Retour à la salle d’attente'],
+  'Wer den Raum eröffnet hat, kann eine neue Partie starten.': ['Whoever opened the room can start a new game.', 'Celui qui a ouvert la salle peut lancer une nouvelle partie.'],
+  'Zum Start': ['To the start', 'Vers l’accueil'],
+  'Raum verlassen': ['Leave room', 'Quitter la salle'],
+  'Das war Partie Nr. {0} mit Freunden, über alle Tische gezählt.': ['That was game no. {0} with friends, counted across all tables.', 'C’était la partie n° {0} entre amis, toutes tables confondues.'],
+  '{0} von {1}': ['{0} of {1}', '{0} sur {1}'],
+  'Links: Karten in der Runde, eingefärbt in der Trumpffarbe. Fett: Punktestand nach der Runde. Darunter: gemachte Stiche von angesagten, grün bei Treffer.': ['Left: cards in the round, coloured in the trump suit. Bold: score after the round. Below: tricks taken out of bid, green when hit.', 'À gauche : cartes de la manche, colorées selon l’atout. En gras : score après la manche. En dessous : plis faits sur plis annoncés, en vert si réussi.'],
+  'Noch keine Runde gewertet.': ['No round scored yet.', 'Aucune manche comptée.'],
+  'Block': ['Score sheet', 'Feuille de score'],
+  'Glut': ['Ember', 'Braise'],
+  'rot, Feuer': ['red, fire', 'rouge, feu'],
+  'Flut': ['Tide', 'Marée'],
+  'blau, Wellen': ['blue, waves', 'bleu, vagues'],
+  'Laub': ['Leaf', 'Feuille'],
+  'grün, Blätter': ['green, leaves', 'vert, feuilles'],
+  'Licht': ['Light', 'Lumière'],
+  'gelb, Strahlen': ['yellow, rays', 'jaune, rayons'],
+  'Glut {0}': ['Ember {0}', 'Braise {0}'],
+  'Flut {0}': ['Tide {0}', 'Marée {0}'],
+  'Laub {0}': ['Leaf {0}', 'Feuille {0}'],
+  'Licht {0}': ['Light {0}', 'Lumière {0}'],
+  'Zauberer': ['Wizard', 'Sorcier'],
+  'gewinnt immer': ['always wins', 'gagne toujours'],
+  'Narr': ['Jester', 'Bouffon'],
+  'gewinnt nie': ['never wins', 'ne gagne jamais'],
+  'Rückseite': ['Back', 'Dos'],
+  'In der letzten Runde sind alle Karten verteilt. Es gibt keinen Trumpf.': ['In the last round all cards are dealt. There is no trump.', 'À la dernière manche toutes les cartes sont distribuées. Il n’y a pas d’atout.'],
+  'Ein Narr wurde aufgedeckt. In dieser Runde gibt es keinen Trumpf.': ['A Jester was turned up. There’s no trump this round.', 'Un Bouffon a été retourné. Pas d’atout dans cette manche.'],
+  'Ein Zauberer wurde aufgedeckt. {0} wählt als Geber die Trumpffarbe.': ['A Wizard was turned up. {0}, as dealer, picks the trump suit.', 'Un Sorcier a été retourné. {0}, en tant que donneur, choisit l’atout.'],
+  'Ein Zauberer wurde aufgedeckt. {0} hat als Geber {1} zum Trumpf gemacht.': ['A Wizard was turned up. {0}, as dealer, made {1} trump.', 'Un Sorcier a été retourné. {0}, en tant que donneur, a choisi {1} comme atout.'],
+  'Ein Zauberer wurde aufgedeckt. Die Trumpffarbe wurde ausgelost: {0}.': ['A Wizard was turned up. The trump suit was drawn: {0}.', 'Un Sorcier a été retourné. L’atout a été tiré au sort : {0}.'],
+  'Aufgedeckt wurde {0}. {1} ist Trumpf und sticht jede andere Farbe.': ['{0} was turned up. {1} is trump and beats every other suit.', '{0} a été retourné. {1} est l’atout et bat toutes les autres couleurs.'],
+  'Zauberer aufgedeckt. Trumpf ausgelost: {0}': ['Wizard turned up. Trump drawn: {0}', 'Sorcier retourné. Atout tiré au sort : {0}'],
+  'In dieser Runde wurde noch kein Stich gemacht.': ['No trick has been taken this round yet.', 'Aucun pli n’a encore été fait dans cette manche.'],
+  'Der Stich ging an {0}.': ['The trick went to {0}.', 'Le pli est allé à {0}.'],
+  'dich': ['you', 'toi'],
+  'Letzter Stich': ['Last trick', 'Dernier pli'],
+  'Karte mit einem Tipp spielen': ['Play a card with one tap', 'Jouer une carte d’un seul tap'],
+  'Sonst hebst du die Karte erst an und tippst noch einmal.': ['Otherwise you lift the card first and tap again.', 'Sinon tu soulèves d’abord la carte et tapes une seconde fois.'],
+  'Schnelles Tempo': ['Fast pace', 'Rythme rapide'],
+  'Die Computergegner spielen zügiger.': ['The computer opponents play faster.', 'L’ordinateur joue plus vite.'],
+  '{0} spielt wieder selbst': ['{0} is playing again', '{0} rejoue lui-même'],
+  'Computer spielt für {0}': ['Computer plays for {0}', 'L’ordinateur joue pour {0}'],
+  'Partie abbrechen, zurück in den Warteraum': ['Abort game, back to the lobby', 'Abandonner la partie, retour à la salle d’attente'],
+  'Raumcode {0}': ['Room code {0}', 'Code de la salle {0}'],
+  'Partie Nr. {0} über alle Tische': ['game no. {0} across all tables', 'partie n° {0} toutes tables confondues'],
+  'Dieses Handy leitet gerade die Partie.': ['This phone is currently running the game.', 'Ce téléphone gère la partie en ce moment.'],
+  'Zum Start (Partie bleibt gespeichert)': ['To the start (game stays saved)', 'Vers l’accueil (partie enregistrée)'],
+  'Spielerzahl muss 3 bis 6 sein': ['Number of players must be 3 to 6', 'Le nombre de joueurs doit être de 3 à 6'],
+  'Ungültige Aktion': ['Invalid action', 'Action invalide'],
+  'Gerade wird kein Trumpf gewählt': ['Trump isn’t being picked right now', 'Pas de choix d’atout en ce moment'],
+  'Nur der Geber wählt den Trumpf': ['Only the dealer picks trump', 'Seul le donneur choisit l’atout'],
+  'Ungültige Farbe': ['Invalid suit', 'Couleur invalide'],
+  'Gerade wird nicht angesagt': ['Nobody is bidding right now', 'Pas d’annonce en ce moment'],
+  'Du hast schon angesagt': ['You’ve already bid', 'Tu as déjà annoncé'],
+  'Ungültige Ansage': ['Invalid bid', 'Annonce invalide'],
+  'Du bist nicht an der Reihe': ['It’s not your turn', 'Ce n’est pas ton tour'],
+  'Diese Ansage ist bei Plus/Minus 1 nicht erlaubt': ['This bid isn’t allowed with plus/minus 1', 'Cette annonce est interdite avec plus/moins 1'],
+  'Gerade wird keine Karte gespielt': ['No card is being played right now', 'Pas de carte à jouer en ce moment'],
+  'Diese Karte hast du nicht': ['You don’t have that card', 'Tu n’as pas cette carte'],
+  'Du musst die Farbe bedienen': ['You must follow suit', 'Tu dois fournir la couleur'],
+  'Unbekannter Platz': ['Unknown seat', 'Place inconnue'],
+  'Die Runde läuft noch': ['The round is still running', 'La manche est encore en cours'],
+  'Die Partie läuft schon, und alle Plätze sind besetzt. Warte auf die nächste.': ['The game is already running and all seats are taken. Wait for the next one.', 'La partie a déjà commencé et toutes les places sont prises. Attends la suivante.'],
+  'Die Partie läuft schon. Such dir einen freien Platz aus.': ['The game is already running. Pick a free seat.', 'La partie a déjà commencé. Choisis une place libre.'],
+  'Der Raum ist voll (6 Spieler).': ['The room is full (6 players).', 'La salle est pleine (6 joueurs).'],
+  'Du bist nicht in diesem Raum.': ['You’re not in this room.', 'Tu n’es pas dans cette salle.'],
+  'Nur wer den Raum eröffnet hat, ändert die Einstellungen.': ['Only whoever opened the room changes the settings.', 'Seul celui qui a ouvert la salle modifie les réglages.'],
+  'Die Partie läuft schon.': ['The game is already running.', 'La partie a déjà commencé.'],
+  'Nur wer den Raum eröffnet hat, startet die Partie.': ['Only whoever opened the room starts the game.', 'Seul celui qui a ouvert la salle lance la partie.'],
+  'Nur wer den Raum eröffnet hat, kann das.': ['Only whoever opened the room can do that.', 'Seul celui qui a ouvert la salle peut faire ça.'],
+  'Es läuft keine Partie.': ['No game is running.', 'Aucune partie en cours.'],
+  'Die Partie läuft noch.': ['The game is still running.', 'La partie est encore en cours.'],
+  'Dort sitzt schon ein Computer.': ['A computer is already sitting there.', 'Un ordinateur est déjà à cette place.'],
+  'Du spielst in dieser Partie nicht mit.': ['You’re not playing in this game.', 'Tu ne joues pas dans cette partie.'],
+  'Unbekannte Reaktion': ['Unknown reaction', 'Réaction inconnue'],
+  'Nicht so schnell.': ['Not so fast.', 'Pas si vite.'],
+  'Du': ['You', 'Toi'],
+  'sagt {0}': ['bids {0}', 'annonce {0}'],
+  'Dein Name': ['Your name', 'Ton nom'],
+  'Ansagen': ['Bids', 'Annonces'],
+  'Gib zuerst deinen Namen ein.': ['Enter your name first.', 'Saisis d’abord ton nom.'],
+  'Beitritt nicht möglich.': ['Can’t join.', 'Impossible de rejoindre.'],
+  'Unbekannte Aktion': ['Unknown action', 'Action inconnue'],
+  'Ungültige Nachricht': ['Invalid message', 'Message invalide'],
+  'du': ['you', 'toi'],
+  'nicht verbunden': ['not connected', 'déconnecté'],
+  'Warteraum': ['Lobby', 'Salle d’attente'],
+  'Einladung': ['Invitation', 'Invitation'],
+  'Mitspielen': ['Join in', 'Jouer'],
+  'Du bist an Tisch {0} eingeladen. Wie sollen dich die anderen sehen?': ['You’re invited to table {0}. How should the others see you?', 'Tu es invité à la table {0}. Comment les autres doivent-ils te voir ?'],
+  'Spieler': ['Players', 'Joueurs'],
+});
+
+return module.exports;})(__req);
 __m["engine"]=(function(require){var module={exports:{}};var exports=module.exports;
 'use strict';
 /*
@@ -3469,6 +4102,7 @@ __m["cards"]=(function(require){var module={exports:{}};var exports=module.expor
  * Laub = so viele Blätter, Licht = so viele Strahlen.
  */
 
+const I18N = require('./i18n.js');
 const INK = '#221638';
 const CREAM = '#FFF6E6';
 
@@ -3661,15 +4295,16 @@ function index(label, color, s) {
 const cache = {};
 
 function cardSVG(id) {
-  if (cache[id]) return cache[id];
+  const ck = id + I18N.lang;
+  if (cache[ck]) return cache[ck];
   let bg;
   let body;
   if (id >= 56) {
     bg = '#F4F2F8';
-    body = artJester(id - 56) + index('N', INK, -1);
+    body = artJester(id - 56) + index(I18N.t('N'), INK, -1);
   } else if (id >= 52) {
     bg = INK;
-    body = artWizard(id - 52) + index('Z', CREAM, -1);
+    body = artWizard(id - 52) + index(I18N.t('Z'), CREAM, -1);
   } else {
     const s = (id / 13) | 0;
     const n = (id % 13) + 1;
@@ -3679,7 +4314,7 @@ function cardSVG(id) {
     body = art + index(String(n), S.fg, s);
   }
   const svg = `<svg class="cardsvg" viewBox="0 0 100 142" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="142" fill="${bg}"/>${body}</svg>`;
-  cache[id] = svg;
+  cache[ck] = svg;
   return svg;
 }
 
@@ -7443,10 +8078,12 @@ const { GameHost } = require('../shared/host.js');
 const RM = require('../shared/room.js');
 const C = require('./cards.js');
 const Net = require('./net.js');
+const I18N = require('./i18n.js');
+const LANG = require('./lang.js');
 const QR = require('../vendor/qrcode.js');
 
 const APP = 'Zauberstich';
-const VERSION = '1.4.3';
+const VERSION = '1.5';
 const REACTIONS = ['😂', '👏', '😱', '🙈', '😤', '🔥', 'Autsch', 'Danke'];
 /* Angaben für Impressum und Datenschutz, beim Bauen aus legal.json eingesetzt */
 const LEGAL = {"name":"Sebastian Straub","street":"Enzianweg 1","city":"89269 Vöhringen","email":"seba.straub99@gmail.com","phone":""};
@@ -7891,7 +8528,7 @@ function avatar(name, bot) {
 }
 
 function fmtNum(n) {
-  return n.toLocaleString('de-DE');
+  return n.toLocaleString(I18N.locale());
 }
 
 /* Eine Kachel pro Tisch: oben Länge und Varianten, darunter die Plätze, unten was man tun kann. */
@@ -8016,7 +8653,7 @@ function renderMpEnter(msg) {
     const parts = [];
     if (games) parts.push(`${fmtNum(games)} ${games === 1 ? 'Partie' : 'Partien'} mit Freunden`);
     if (devices) parts.push(`${fmtNum(devices)} ${devices === 1 ? 'Gerät war' : 'Geräte waren'} dabei`);
-    stats.textContent = 'Bisher ' + parts.join(', ') + '.';
+    stats.innerHTML = '<span>Bisher</span> ' + parts.map((x) => '<span>' + x + '</span>').join(', ') + '.';
     stats.hidden = false;
   });
   body.appendChild(legalLinks());
@@ -8231,7 +8868,9 @@ function renderLobby() {
     if (p.you) tags.push('du');
     if (p.owner) tags.push('hat eröffnet');
     if (!p.online) tags.push('nicht verbunden');
-    li.appendChild(el('span', 'tag', tags.join(', ')));
+    const tg = el('span', 'tag');
+    tg.innerHTML = tags.map((x) => '<span>' + x + '</span>').join(', ');
+    li.appendChild(tg);
     list.appendChild(li);
   });
   const lvl = LEVELS.find((l) => l.id === r.cfg.level) || LEVELS[1];
@@ -8314,7 +8953,14 @@ function renderLobby() {
   } else {
     const ow = r.players.find((p) => p.boss && p.online) || r.players.find((p) => p.owner);
     body.appendChild(el('p', 'lede', `Warte, bis ${ow ? ow.name : 'der Eröffner'} die Partie startet.`));
-    body.appendChild(el('p', 'hint', `${r.cfg.size} Plätze, ${r.cfg.short ? '8 Runden (kurze Partie)' : 60 / r.cfg.size + ' Runden'}${r.cfg.hiddenBids ? ', verdeckte Ansage' : ''}${r.cfg.pm1 ? ', Variante Plus/Minus 1' : ''}${r.cfg.dealerPicks ? ', Geber wählt den Trumpf bei aufgedecktem Zauberer' : ''}${r.cfg.open === false ? ', privater Tisch' : ''}.`));
+    const cfgParts = [r.cfg.size + ' Plätze', r.cfg.short ? '8 Runden (kurze Partie)' : 60 / r.cfg.size + ' Runden'];
+    if (r.cfg.hiddenBids) cfgParts.push('verdeckte Ansage');
+    if (r.cfg.pm1) cfgParts.push('Variante Plus/Minus 1');
+    if (r.cfg.dealerPicks) cfgParts.push('Geber wählt den Trumpf bei aufgedecktem Zauberer');
+    if (r.cfg.open === false) cfgParts.push('privater Tisch');
+    const cfgP = el('p', 'hint');
+    cfgP.innerHTML = cfgParts.map((x) => '<span>' + x + '</span>').join(', ') + '.';
+    body.appendChild(cfgP);
     body.appendChild(relay);
   }
   body.appendChild(legalLinks());
@@ -8566,7 +9212,7 @@ function renderSeats(g, p, G) {
     s.querySelector('.pts').textContent = d.score;
     let badge = s.querySelector('.badge');
     if (g.dealer === i && !badge) {
-      badge = el('span', 'badge', 'G');
+      badge = el('span', 'badge', I18N.t('G'));
       badge.title = 'Geber';
       s.appendChild(badge);
     } else if (g.dealer !== i && badge) badge.remove();
@@ -8725,7 +9371,7 @@ function renderMeBar(g) {
   bar.classList.toggle('turn', !!mine);
   const html =
     `<span class="st">${esc(statusText(g))}</span>` +
-    (g.dealer === g.me ? '<span class="badge gb" title="Geber">G</span>' : '') +
+    (g.dealer === g.me ? '<span class="badge gb" title="Geber">' + I18N.t('G') + '</span>' : '') +
     `<span class="tally">${tallyHTML(me.bid, me.tricks, false, 7)}</span>` +
     `<span class="pts">${me.score}</span>` +
     (S.room ? `<button class="rx" type="button" aria-label="Reaktion senden">${ICON.smile}</button>` : '');
@@ -9089,6 +9735,18 @@ function hasLegal() {
   return !!(LEGAL && LEGAL.name && LEGAL.street && LEGAL.city && LEGAL.email);
 }
 
+/* Rechtliches bleibt deutsch; in anderen Sprachen steht ein Hinweis davor. */
+function legalNote(w) {
+  w.setAttribute('data-no-i18n', '');
+  if (I18N.lang === 'de') return w;
+  const box = document.createElement('div');
+  const note = document.createElement('p');
+  note.className = 'hint';
+  note.textContent = 'Rechtliche Angaben gibt es nur auf Deutsch.';
+  box.append(note, w);
+  return box;
+}
+
 function openImpressum(back) {
   const w = el('div', 'legaltext');
   w.innerHTML =
@@ -9096,7 +9754,7 @@ function openImpressum(back) {
     `<section><h3>Kontakt</h3><p>E-Mail: ${esc(LEGAL.email)}${LEGAL.phone ? '<br>Telefon: ' + esc(LEGAL.phone) : ''}</p></section>` +
     `<section><h3>Verantwortlich für den Inhalt</h3><p>${esc(LEGAL.name)}, Anschrift wie oben</p></section>` +
     `<p class="hint">${APP} ist ein privates Projekt ohne Werbung und ohne Gewinnabsicht.</p>`;
-  openSheet('imp', 'Impressum', w, { back });
+  openSheet('imp', 'Impressum', legalNote(w), { back });
 }
 
 function openPrivacy(back) {
@@ -9112,7 +9770,7 @@ function openPrivacy(back) {
     `<section><h3>Keine weitere Auswertung</h3><p>Außer den beiden Zählern gibt es keine Analyse-Werkzeuge, keine Werbung und keine eingebundenen sozialen Netzwerke. Der Betreiber erhält keine Spieldaten und führt keine Nutzerprofile.</p></section>` +
     `<section><h3>Deine Rechte</h3><p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch sowie das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren. Der Betreiber speichert selbst keine Daten über einzelne Spieler. Anfragen richtest du an die oben genannte Adresse.</p></section>` +
     `<p class="hint">Stand: November 2026</p>`;
-  openSheet('ds', 'Datenschutz', w, { back });
+  openSheet('ds', 'Datenschutz', legalNote(w), { back });
 }
 
 function switchRow(title, sub, on, onToggle) {
@@ -9174,7 +9832,11 @@ function openMenu() {
     add('Impressum', () => openImpressum(openMenu));
     add('Datenschutz', () => openPrivacy(openMenu));
   }
-  if (S.room) menu.appendChild(el('p', 'hint', `Raumcode ${S.room.code}` + (S.room.nr ? `, Partie Nr. ${fmtNum(S.room.nr)} über alle Tische` : '') + (S.session && S.session.role === 'host' ? '. Dieses Handy leitet gerade die Partie.' : '.')));
+  if (S.room) {
+    const mh = el('p', 'hint');
+    mh.innerHTML = `<span>Raumcode ${S.room.code}</span>` + (S.room.nr ? `, <span>Partie Nr. ${fmtNum(S.room.nr)} über alle Tische</span>` : '') + (S.session && S.session.role === 'host' ? '. <span>Dieses Handy leitet gerade die Partie.</span>' : '.');
+    menu.appendChild(mh);
+  }
   add(solo ? 'Zum Start (Partie bleibt gespeichert)' : 'Raum verlassen', () => {
     if (!solo) store.del('zs.mp');
     leaveSession(true);
@@ -9203,6 +9865,12 @@ function autopilot() {
 
 /* ---------- Start der App ---------- */
 function init() {
+  I18N.init(LANG);
+  document.getElementById('hLang').appendChild(I18N.picker('langpick'));
+  I18N.onChange(() => {
+    $('fan').innerHTML = '';
+    renderHome();
+  });
   for (const b of document.querySelectorAll('[data-back]')) {
     b.innerHTML = ICON.back;
     b.onclick = goHome;

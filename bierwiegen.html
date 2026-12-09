@@ -1255,13 +1255,52 @@ p {
   text-align: right;
 }
 
+/* Sprachwahl */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.topbar .hubback {
+  margin-bottom: 0;
+}
+#hLang {
+  margin-left: auto;
+}
+.langpick {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--cask);
+  border: 1.5px solid var(--line);
+}
+.langpick button {
+  min-width: 40px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-weight: 900;
+  font-size: 13.5px;
+}
+.langpick button[aria-pressed='true'] {
+  background: var(--amber);
+  color: #241400;
+}
+
 </style>
 </head>
 <body>
 <div id="app">
 
   <section id="home" class="screen home scroll">
-    <a id="hHub" class="hubback" href="./" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Alle Spiele</a>
+    <div class="topbar">
+      <a id="hHub" class="hubback" href="./" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Alle Spiele</a>
+      <div id="hLang"></div>
+    </div>
     <div class="hero" id="hero" aria-hidden="true"></div>
     <h1 class="wordmark">Bierwiegen</h1>
     <p class="lede">Wer am meisten im Glas hat, sagt ein Zielgewicht an. Alle trinken einmal ohne abzusetzen, dann geht's auf die Waage. Wer am weitesten weg ist, kassiert einen Strich.</p>
@@ -5951,14 +5990,699 @@ class Session {
 module.exports = { Session, TableWatch, Link, brokers, setBrokers, relayName, brokerIndexFor, normCode, PREFIX, DEFAULT_BROKERS, TIMING: T };
 
 return module.exports;})(__req);
+__m["i18n"]=(function(require){var module={exports:{}};var exports=module.exports;
+'use strict';
+/*
+ * Übersetzer für alle Spiele auf bastistr99.github.io.
+ *
+ * Der Code bleibt deutsch. Jeder sichtbare Text, der im DOM landet, wird über ein Wörterbuch
+ * (Schlüssel = deutscher Text) in die gewählte Sprache gebracht. Texte mit wechselnden Teilen
+ * stehen als Muster mit {0}, {1} … im Wörterbuch; die eingesetzten Teile werden ihrerseits
+ * übersetzt, falls sie selbst ein Eintrag sind (z. B. „Du“).
+ *
+ * Die Sprache gilt für die ganze Domain (localStorage „bs.lang“): einmal wählen, alle Spiele folgen.
+ */
+const LANGS = [
+  { id: 'de', label: 'Deutsch', short: 'DE' },
+  { id: 'en', label: 'English', short: 'EN' },
+  { id: 'fr', label: 'Français', short: 'FR' },
+];
+const KEY = 'bs.lang';
+const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
+
+let lang = 'de';
+let dict = {};
+let patterns = [];
+const orig = new WeakMap(); /* Textknoten → { de, shown } */
+const origAttr = new WeakMap(); /* Element → { attr: { de, shown } } */
+let observer = null;
+const listeners = [];
+const miss = new Set();
+let audit = false;
+
+function detect() {
+  try {
+    const s = localStorage.getItem(KEY);
+    if (s && LANGS.some((l) => l.id === s)) return s;
+  } catch (e) {}
+  const nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'de';
+  const p = String(nav).slice(0, 2).toLowerCase();
+  if (p === 'de' || p === 'fr') return p;
+  return 'en';
+}
+
+function compile() {
+  patterns = [];
+  for (const k of Object.keys(dict)) {
+    if (!/\{\d+\}/.test(k)) continue;
+    const parts = k.split(/(\{\d+\})/);
+    let re = '^';
+    const order = [];
+    for (const part of parts) {
+      const m = /^\{(\d+)\}$/.exec(part);
+      if (m) {
+        re += '([\\s\\S]+?)';
+        order.push(+m[1]);
+      } else re += part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+    re += '$';
+    patterns.push({ re: new RegExp(re), order, key: k, weight: k.replace(/\{\d+\}/g, '').length });
+  }
+  patterns.sort((a, b) => b.weight - a.weight);
+}
+
+const idx = () => (lang === 'en' ? 0 : lang === 'fr' ? 1 : -1);
+
+/* Übersetzt einen ganzen deutschen Text (ohne führende/folgende Leerzeichen). null = unbekannt. */
+function lookup(s, depth) {
+  const i = idx();
+  if (i < 0) return s;
+  const e = dict[s];
+  if (e) return e[i] != null ? e[i] : s;
+  for (const p of patterns) {
+    const m = p.re.exec(s);
+    if (!m) continue;
+    const e2 = dict[p.key];
+    let out = e2[i];
+    if (out == null) return s;
+    p.order.forEach((n, j) => {
+      let v = m[j + 1];
+      if ((depth || 0) < 2) {
+        const sub = lookup(v, (depth || 0) + 1);
+        if (sub != null) v = sub;
+      }
+      out = out.split('{' + n + '}').join(v);
+    });
+    return out;
+  }
+  return null;
+}
+
+/* Für Code: t('Runde {0}', 3) */
+function t(s, ...args) {
+  if (audit && !known(s)) noteMiss(s);
+  let out = lang === 'de' ? s : lookup(s) ?? s;
+  args.forEach((a, n) => {
+    out = out.split('{' + n + '}').join(String(a));
+  });
+  return out;
+}
+
+function worth(s) {
+  return /[A-Za-zÄÖÜäöüß]{2,}/.test(s);
+}
+
+/* Prüfmodus: ist ein Text im Wörterbuch abgedeckt? Allgemeine Muster ({0} und {1}) zählen nur, wenn die Teile selbst passen. */
+function known(s, depth) {
+  if (!worth(s)) return true;
+  if (dict[s]) return true;
+  for (const p of patterns) {
+    const m = p.re.exec(s);
+    if (!m) continue;
+    if (p.weight > 5) return true;
+    if ((depth || 0) > 2) return false;
+    return m.slice(1).every((v) => known(v, (depth || 0) + 1));
+  }
+  return false;
+}
+
+function noteMiss(s) {
+  if (miss.has(s)) return;
+  miss.add(s);
+  if (typeof console !== 'undefined') console.debug('[i18n-miss] ' + s);
+}
+
+function trText(raw) {
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(raw);
+  const core = m[2];
+  if (!core || !worth(core)) return raw;
+  if (audit && !known(core)) noteMiss(core);
+  if (lang === 'de') return raw;
+  const out = lookup(core);
+  if (out == null) return raw;
+  return m[1] + out + m[3];
+}
+
+function skip(el) {
+  for (let n = el; n; n = n.parentNode) {
+    if (n.nodeType !== 1) continue;
+    const tag = n.nodeName;
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA') return true;
+    if (n.hasAttribute && n.hasAttribute('data-no-i18n')) return true;
+  }
+  return false;
+}
+
+function doText(node) {
+  if (skip(node.parentNode)) return;
+  let rec = orig.get(node);
+  const cur = node.nodeValue;
+  if (!rec || cur !== rec.shown) {
+    rec = { de: cur, shown: cur };
+    orig.set(node, rec);
+  }
+  const next = trText(rec.de);
+  if (next !== cur) node.nodeValue = next;
+  rec.shown = next;
+}
+
+function doAttrs(el) {
+  if (skip(el)) return;
+  let recs = origAttr.get(el);
+  for (const a of ATTRS) {
+    if (!el.hasAttribute(a)) continue;
+    const cur = el.getAttribute(a);
+    if (!recs) {
+      recs = {};
+      origAttr.set(el, recs);
+    }
+    let r = recs[a];
+    if (!r || cur !== r.shown) r = recs[a] = { de: cur, shown: cur };
+    const next = trText(r.de);
+    if (next !== cur) el.setAttribute(a, next);
+    r.shown = next;
+  }
+}
+
+function walkTree(root) {
+  if (!root) return;
+  if (root.nodeType === 3) return doText(root);
+  if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+  if (root.nodeType === 1) {
+    if (skip(root)) return;
+    doAttrs(root);
+  }
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let n = w.nextNode();
+  while (n) {
+    if (n.nodeType === 3) doText(n);
+    else doAttrs(n);
+    n = w.nextNode();
+  }
+}
+
+function onMutations(list) {
+  for (const m of list) {
+    if (m.type === 'characterData') doText(m.target);
+    else if (m.type === 'attributes') doAttrs(m.target);
+    else for (const n of m.addedNodes) walkTree(n);
+  }
+}
+
+function applyAll() {
+  document.documentElement.lang = lang;
+  if (document.title) {
+    if (!applyAll.title) applyAll.title = document.title;
+    document.title = lang === 'de' ? applyAll.title : lookup(applyAll.title) || applyAll.title;
+  }
+  walkTree(document.body);
+}
+
+function init(dictionary, opts) {
+  dict = dictionary || {};
+  audit = !!(opts && opts.audit) || (typeof location !== 'undefined' && /[?&]i18naudit/.test(location.search));
+  try {
+    if (localStorage.getItem('bs.i18naudit') === '1') audit = true;
+  } catch (e) {}
+  compile();
+  lang = detect();
+  applyAll();
+  if (!observer && typeof MutationObserver !== 'undefined') {
+    observer = new MutationObserver(onMutations);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  }
+  if (typeof window !== 'undefined') window.__i18n = { miss, get lang() { return lang; }, setLang };
+}
+
+function setLang(l) {
+  if (!LANGS.some((x) => x.id === l)) return;
+  lang = l;
+  try {
+    localStorage.setItem(KEY, l);
+  } catch (e) {}
+  applyAll();
+  for (const f of listeners) f(l);
+}
+
+function onChange(f) {
+  listeners.push(f);
+}
+
+/* Zahlen im Format der Sprache */
+function locale() {
+  return lang === 'en' ? 'en-GB' : lang === 'fr' ? 'fr-FR' : 'de-DE';
+}
+
+/* Kleine Sprachwahl: drei Knöpfe DE / EN / FR. cls = Klasse der Gruppe aus dem Stil des Spiels. */
+function picker(cls) {
+  const box = document.createElement('div');
+  box.className = cls || 'langpick';
+  box.setAttribute('role', 'group');
+  box.setAttribute('data-no-i18n', '');
+  box.setAttribute('aria-label', 'Sprache / Language / Langue');
+  const draw = () => {
+    box.innerHTML = '';
+    for (const l of LANGS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = l.short;
+      b.title = l.label;
+      b.setAttribute('aria-label', l.label);
+      b.setAttribute('aria-pressed', String(l.id === lang));
+      b.onclick = () => {
+        setLang(l.id);
+        draw();
+      };
+      box.appendChild(b);
+    }
+  };
+  draw();
+  onChange(draw);
+  return box;
+}
+
+/* Nur beim Bauen (Node, ohne Seite): Wörterbuch und Sprache setzen, um Texte vorab zu übersetzen */
+function _use(dictionary, l) {
+  dict = dictionary || {};
+  compile();
+  lang = l;
+}
+
+module.exports = { init, t, setLang, _use, onChange, picker, locale, LANGS, get lang() { return lang; }, lookup, _miss: miss };
+
+return module.exports;})(__req);
+__m["lang"]=(function(require){var module={exports:{}};var exports=module.exports;
+'use strict';
+/* Bierwiegen: deutsch → [Englisch, Französisch]. {0}, {1} … sind wechselnde Teile. */
+module.exports = {
+  'Alle Spiele': ['All games', 'Tous les jeux'],
+  "Wer am meisten im Glas hat, sagt ein Zielgewicht an. Alle trinken einmal ohne abzusetzen, dann geht's auf die Waage. Wer am weitesten weg ist, kassiert einen Strich.": ['Whoever has the most left calls a target weight. Everyone drinks once without putting the bottle down, then it’s onto the scale. Whoever is furthest off gets a strike.', 'Celui qui a le plus dans son verre annonce un poids cible. Tout le monde boit d’une traite sans reposer la bouteille, puis direction la balance. Le plus éloigné prend une pénalité.'],
+  'Ein Handy für alle': ['One phone for everyone', 'Un téléphone pour tous'],
+  'Das Handy liegt neben der Waage, einer tippt ein.': ['The phone sits next to the scale, one person types.', 'Le téléphone reste à côté de la balance, une personne saisit.'],
+  'Jeder mit eigenem Handy': ['Everyone on their own phone', 'Chacun sur son téléphone'],
+  'Tisch eröffnen, alle scannen den QR-Code.': ['Open a table, everyone scans the QR code.', 'Ouvrez une table, tout le monde scanne le QR code.'],
+  "So geht's": ['How to play', 'Règles du jeu'],
+  'Rangliste': ['Leaderboard', 'Classement'],
+  'Ihr braucht eine Küchenwaage. Ab 18, geht aber genauso mit Alkoholfreiem.': ['You need a kitchen scale. 18+, but works just as well with alcohol-free drinks.', 'Il vous faut une balance de cuisine. Dès 18 ans, mais ça marche aussi sans alcool.'],
+  'Impressum': ['Legal notice', 'Mentions légales'],
+  'Datenschutz': ['Privacy', 'Confidentialité'],
+  'Rechtliche Angaben gibt es nur auf Deutsch.': ['Legal information is only available in German.', 'Les informations légales ne sont disponibles qu’en allemand.'],
+  'Zurück': ['Back', 'Retour'],
+  'Neues Spiel': ['New game', 'Nouvelle partie'],
+  'Wer spielt mit?': ['Who’s playing?', 'Qui joue ?'],
+  'Spieler dazu': ['Add player', 'Ajouter un joueur'],
+  'Getränke': ['Drinks', 'Boissons'],
+  'Gefäß': ['Container', 'Contenant'],
+  'Bestimmt, ab wann ausgetrunken wird.': ['Decides when it’s time to down it.', 'Détermine quand on passe au cul sec.'],
+  'Modus': ['Mode', 'Mode'],
+  "Los geht's": ['Let’s go', 'C’est parti'],
+  'Am Tisch spielen': ['Play at a table', 'Jouer à table'],
+  'Menü': ['Menu', 'Menu'],
+  'Stand': ['Score', 'Scores'],
+  'Version {0}': ['Version {0}', 'Version {0}'],
+  'Weiterspielen': ['Continue', 'Reprendre'],
+  'Runde {0} mit {1} Spielern, ein Handy für alle': ['Round {0} with {1} players, one phone', 'Manche {0} à {1} joueurs, un téléphone'],
+  'Symbol wechseln': ['Change icon', 'Changer d’icône'],
+  'Spieler {0}': ['Player {0}', 'Joueur {0}'],
+  'Name Spieler {0}': ['Name of player {0}', 'Nom du joueur {0}'],
+  'Gefäß von Spieler {0}': ['Container of player {0}', 'Contenant du joueur {0}'],
+  'Entfernen': ['Remove', 'Retirer'],
+  'Alle das Gleiche': ['All the same', 'Tous pareil'],
+  'Verschiedene': ['Different', 'Différentes'],
+  'Angesagt wird ein Zielgewicht, auf das alle trinken.': ['The caller sets a target weight that everyone drinks down to.', 'L’annonceur fixe un poids cible que tout le monde doit atteindre.'],
+  'Angesagt wird eine Trinkmenge. Die App rechnet jedem sein eigenes Zielgewicht aus, egal ob Dose oder Flasche.': ['The caller sets an amount to drink. The app works out everyone’s own target weight, can or bottle.', 'L’annonceur fixe une quantité à boire. L’appli calcule le poids cible de chacun, canette ou bouteille.'],
+  'Wer am weitesten vom Ziel weg ist, bekommt einen Strich.': ['Whoever is furthest from the target gets a strike.', 'Le plus éloigné de la cible prend une pénalité.'],
+  'Zwei Striche pro Runde: einer für den, der am meisten übrig hat, einer für den, der am meisten zu viel getrunken hat.': ['Two strikes per round: one for whoever has the most left, one for whoever overshot the most.', 'Deux pénalités par manche : une pour celui qui a le plus de reste, une pour celui qui a le plus trop bu.'],
+  'Tisch {0} · {1}': ['Table {0} · {1}', 'Table {0} · {1}'],
+  'Runde {0}': ['Round {0}', 'Manche {0}'],
+  '{0} sagt an': ['{0} calls', '{0} annonce'],
+  'Startgewicht': ['Starting weight', 'Poids de départ'],
+  'Ansage': ['Call', 'Annonce'],
+  'Letzte Runde': ['Last round', 'Dernière manche'],
+  'Austrinken': ['Down it', 'Cul sec'],
+  'Verdeckt schätzen': ['Secret guess', 'Estimation secrète'],
+  'Trinken': ['Drink', 'Boire'],
+  'Nachwiegen': ['Weigh again', 'Repesée'],
+  'Ergebnis': ['Result', 'Résultat'],
+  'Endstand': ['Final score', 'Classement final'],
+  '1 Runde': ['1 round', '1 manche'],
+  '{0} Runden': ['{0} rounds', '{0} manches'],
+  'Löschen': ['Delete', 'Effacer'],
+  'Du': ['You', 'Toi'],
+  'du': ['you', 'toi'],
+  'Host': ['host', 'hôte'],
+  'nicht verbunden': ['not connected', 'déconnecté'],
+  'weg': ['away', 'absent'],
+  'Eintragen kann jeder nur für sich. Der Host kann für andere eintragen.': ['Everyone enters only their own weight. The host can enter for others.', 'Chacun ne saisit que son propre poids. L’hôte peut saisir pour les autres.'],
+  'Trink alles aus': ['Drink it all', 'Bois tout'],
+  'Danach stellst du die leere Flasche auf die Waage und trägst das Gewicht ein.': ['Then put the empty bottle on the scale and enter the weight.', 'Ensuite pose la bouteille vide sur la balance et saisis le poids.'],
+  'Trink auf {0} g': ['Drink down to {0} g', 'Bois jusqu’à {0} g'],
+  'Du hast {0} g, also {1} g trinken. Einmal ansetzen, nicht absetzen, dann wiegen.': ['You have {0} g, so drink {1} g. One go, don’t put it down, then weigh.', 'Tu as {0} g, donc bois {1} g. D’une traite, sans reposer, puis pèse.'],
+  'Stell dein volles Getränk auf die Waage und trag das Gewicht ein.': ['Put your full drink on the scale and enter the weight.', 'Pose ta boisson pleine sur la balance et saisis le poids.'],
+  'Schätz verdeckt, was deine Flasche gleich leer wiegt. Die anderen sehen deine Zahl erst bei der Auflösung.': ['Secretly guess what your bottle will weigh empty. The others only see your number at the reveal.', 'Estime en secret le poids de ta bouteille vide. Les autres ne voient ton chiffre qu’à la révélation.'],
+  'Jeder stellt sein volles Getränk auf die Waage. Antippen, wer dran ist.': ['Everyone puts their full drink on the scale. Tap whose turn it is.', 'Chacun pose sa boisson pleine sur la balance. Touche le joueur concerné.'],
+  'Alle wiegen ihre leere Flasche. Reihenfolge egal.': ['Everyone weighs their empty bottle. Any order.', 'Chacun pèse sa bouteille vide. Dans n’importe quel ordre.'],
+  'Alle wiegen nach. Reihenfolge egal.': ['Everyone weighs again. Any order.', 'Tout le monde repèse. Dans n’importe quel ordre.'],
+  'Jeder schätzt verdeckt, was seine Flasche gleich leer wiegt. Handy kurz rübergeben.': ['Everyone secretly guesses what their bottle will weigh empty. Pass the phone around.', 'Chacun estime en secret le poids de sa bouteille vide. Faites passer le téléphone.'],
+  'Alle fertig': ['All done', 'Tous prêts'],
+  'Für {0}': ['For {0}', 'Pour {0}'],
+  'Start': ['Start', 'Départ'],
+  'Leere Flasche': ['Empty bottle', 'Bouteille vide'],
+  'Schätzung': ['Guess', 'Estimation'],
+  'Start {0} g': ['Start {0} g', 'Départ {0} g'],
+  'alles austrinken': ['drink it all', 'tout boire'],
+  'Ziel {0} g': ['Target {0} g', 'Cible {0} g'],
+  'Jetzt {0} g': ['Now {0} g', 'Actuel {0} g'],
+  'schon geschätzt': ['already guessed', 'déjà estimé'],
+  'Wie viel leer?': ['How much empty?', 'Combien à vide ?'],
+  'Eingetragen. Warte auf {0}.': ['Entered. Waiting for {0}.', 'Enregistré. En attente de {0}.'],
+  '{0} von {1} gewogen. Sobald alle fertig sind, geht es weiter.': ['{0} of {1} weighed. As soon as everyone is done, it continues.', '{0} sur {1} pesés. Dès que tout le monde a fini, on continue.'],
+  '{0} von {1} geschätzt. Sobald alle fertig sind, geht es weiter.': ['{0} of {1} guessed. As soon as everyone is done, it continues.', '{0} sur {1} estimés. Dès que tout le monde a fini, on continue.'],
+  'Weiter zur Ansage': ['On to the call', 'Passer à l’annonce'],
+  'Auswerten': ['Score it', 'Calculer'],
+  'Alle geschätzt, austrinken!': ['All guessed, down it!', 'Tous estimés, cul sec !'],
+  '{0} von {1} gewogen': ['{0} of {1} weighed', '{0} sur {1} pesés'],
+  '{0} von {1} geschätzt': ['{0} of {1} guessed', '{0} sur {1} estimés'],
+  'Du sagst an': ['You call', 'Tu annonces'],
+  'hat mit {0} g am meisten im Glas.': ['has the most left with {0} g.', 'a le plus dans son verre avec {0} g.'],
+  'hat mit {0} g am meisten im Glas. Gleichstand mit {1}, das Los hat entschieden.': ['has the most left with {0} g. Tied with {1}, a draw decided.', 'a le plus dans son verre avec {0} g. Égalité avec {1}, le sort a tranché.'],
+  'hat am meisten übrig.': ['has the most left.', 'a le plus de reste.'],
+  'hat am meisten übrig. Gleichstand mit {0}, das Los hat entschieden.': ['has the most left. Tied with {0}, a draw decided.', 'a le plus de reste. Égalité avec {0}, le sort a tranché.'],
+  'Du hast mit {0} g am meisten im Glas.': ['You have the most left with {0} g.', 'Tu as le plus dans ton verre avec {0} g.'],
+  'Du hast mit {0} g am meisten im Glas. Gleichstand mit {1}, das Los hat entschieden.': ['You have the most left with {0} g. Tied with {1}, a draw decided.', 'Tu as le plus dans ton verre avec {0} g. Égalité avec {1}, le sort a tranché.'],
+  'Du hast am meisten übrig.': ['You have the most left.', 'Tu as le plus de reste.'],
+  'Du hast am meisten übrig. Gleichstand mit {0}, das Los hat entschieden.': ['You have the most left. Tied with {0}, a draw decided.', 'Tu as le plus de reste. Égalité avec {0}, le sort a tranché.'],
+  'Dein Getränk': ['Your drink', 'Ta boisson'],
+  'jetzt': ['now', 'actuel'],
+  'Jemand ist fast leer.': ['Someone is almost empty.', 'Quelqu’un a presque fini.'],
+  '{0} ruft gleich Austrinken aus.': ['{0} is about to call “Down it”.', '{0} va annoncer le cul sec.'],
+  'Gleich kommt die Ansage von': ['The call is coming from', 'L’annonce va venir de'],
+  '. Dann siehst du hier, auf wie viel du trinkst.': ['. Then you’ll see here what to drink down to.', '. Tu verras ici jusqu’où boire.'],
+  'Für {0} ansagen': ['Call for {0}', 'Annoncer pour {0}'],
+  'Du sagst als Host für {0} an.': ['As host, you call for {0}.', 'En tant qu’hôte, tu annonces pour {0}.'],
+  'Ein weiteres Zielgewicht geht nicht mehr, jetzt wird ausgetrunken. Vorher schätzt jeder verdeckt, was seine leere Flasche wiegt.': ['No further target is possible, it’s time to down it. First everyone secretly guesses what their empty bottle weighs.', 'Plus de cible possible, place au cul sec. D’abord chacun estime en secret le poids de sa bouteille vide.'],
+  'Austrinken ansagen': ['Call “Down it”', 'Annoncer le cul sec'],
+  'Zielgewicht für alle': ['Target weight for all', 'Poids cible pour tous'],
+  'Jeder trinkt': ['Everyone drinks', 'Chacun boit'],
+  '{0} bis {1}': ['{0} to {1}', '{0} à {1}'],
+  'Erlaubt sind {0} bis {1} g, mindestens 10 g unter dem leichtesten Getränk.': ['Allowed: {0} to {1} g, at least 10 g below the lightest drink.', 'Autorisé : {0} à {1} g, au moins 10 g sous la boisson la plus légère.'],
+  'Erlaubt sind {0} bis {1} g.': ['Allowed: {0} to {1} g.', 'Autorisé : {0} à {1} g.'],
+  'trinkt {0} g': ['drinks {0} g', 'boit {0} g'],
+  'bis {0} g': ['to {0} g', 'jusqu’à {0} g'],
+  'Ansagen': ['Call', 'Annoncer'],
+  'Alle trinken ihr Getränk komplett aus. Vorher schätzt jeder verdeckt, was die leere Flasche wiegt, gewertet wird die Schätzung. Danach ist das Spiel vorbei.': ['Everyone finishes their drink. First everyone secretly guesses what the empty bottle weighs; the guess is scored. After that the game is over.', 'Tout le monde finit sa boisson. D’abord chacun estime en secret le poids de la bouteille vide, c’est l’estimation qui compte. Ensuite la partie est terminée.'],
+  'Ja, austrinken': ['Yes, down it', 'Oui, cul sec'],
+  'Doch nicht': ['Not yet', 'Pas encore'],
+  'Austrinken ansagen?': ['Call “Down it”?', 'Annoncer le cul sec ?'],
+  'Startgewichte korrigieren': ['Correct starting weights', 'Corriger les poids de départ'],
+  'Werte korrigieren': ['Correct values', 'Corriger les valeurs'],
+  'Tippfehler beim Startgewicht? Hier geht das noch, solange niemand angesagt hat.': ['Typo in a starting weight? You can still fix it here until someone has called.', 'Faute de frappe au poids de départ ? Tu peux encore corriger tant que personne n’a annoncé.'],
+  'Leergewicht und Schätzung lassen sich ändern. Die Runde wird danach neu gewertet.': ['Empty weight and guess can be changed. The round is then rescored.', 'Le poids à vide et l’estimation peuvent être modifiés. La manche est ensuite recalculée.'],
+  'Ein Endgewicht falsch eingetippt? Die Runde wird danach neu gewertet.': ['Mistyped a final weight? The round is then rescored.', 'Un poids final mal saisi ? La manche est ensuite recalculée.'],
+  'Leergewicht': ['Empty weight', 'Poids à vide'],
+  'Übernehmen': ['Apply', 'Valider'],
+  'Bitte nur ganze Gramm eintragen.': ['Please enter whole grams only.', 'Saisis uniquement des grammes entiers.'],
+  'Ging nicht.': ['That didn’t work.', 'Ça n’a pas marché.'],
+  'Abbrechen': ['Cancel', 'Annuler'],
+  'Startgewichte': ['Starting weights', 'Poids de départ'],
+  'Alles austrinken!': ['Down it all!', 'Cul sec !'],
+  'Trinkt aus, dann stellt jeder seine leere Flasche auf die Waage. Gewertet wird, wer sein Leergewicht am besten geschätzt hat.': ['Drink up, then everyone puts their empty bottle on the scale. Scored by who guessed their empty weight best.', 'Finissez vos verres, puis chacun pose sa bouteille vide sur la balance. On compte qui a le mieux estimé son poids à vide.'],
+  'Alle trinken auf': ['Everyone drinks down to', 'Tout le monde boit jusqu’à'],
+  'Ziel': ['Target', 'Cible'],
+  'Trinkmenge': ['Amount', 'Quantité'],
+  'angesagt von {0}': ['called by {0}', 'annoncé par {0}'],
+  'Einmal ansetzen und erst absetzen, wenn du glaubst, du bist da. Nicht zwischendurch wiegen oder nachschauen.': ['One go, only put it down when you think you’re there. No weighing or peeking in between.', 'D’une traite, ne repose que quand tu penses y être. Pas de pesée ni de coup d’œil entre-temps.'],
+  '{0} g auf {1} g': ['{0} g to {1} g', '{0} g à {1} g'],
+  'jetzt {0} g': ['now {0} g', 'actuel {0} g'],
+  'alles': ['all', 'tout'],
+  'Alle fertig, jetzt wiegen': ['All done, now weigh', 'Tous prêts, on pèse'],
+  'Gewertet wird die Schätzung gegen das echte Leergewicht.': ['The guess is scored against the real empty weight.', 'L’estimation est comparée au vrai poids à vide.'],
+  'Ziel war {0} g.': ['Target was {0} g.', 'La cible était {0} g.'],
+  'Jeder sollte {0} g trinken.': ['Everyone had to drink {0} g.', 'Chacun devait boire {0} g.'],
+  'Strich: {0}': ['Strike: {0}', 'Pénalité : {0}'],
+  'am weitesten daneben geschätzt': ['furthest-off guess', 'estimation la plus éloignée'],
+  'am weitesten weg': ['furthest off', 'le plus éloigné'],
+  'am meisten zu schwer geschätzt': ['guessed too heavy by the most', 'plus forte surestimation'],
+  'am meisten übrig': ['most left over', 'le plus de reste'],
+  'am meisten zu leicht geschätzt': ['guessed too light by the most', 'plus forte sous-estimation'],
+  'am meisten zu viel getrunken': ['overshot the most', 'a le plus trop bu'],
+  'Strich von {0}': ['Strike from {0}', 'Pénalité de {0}'],
+  'geschätzt {0} g, leer {1} g': ['guessed {0} g, empty {1} g', 'estimé {0} g, vide {1} g'],
+  '{0} g, {1} g zu wenig getrunken': ['{0} g, drank {1} g too little', '{0} g, {1} g pas assez bu'],
+  '{0} g, {1} g zu viel getrunken': ['{0} g, drank {1} g too much', '{0} g, {1} g de trop bu'],
+  '{0} g, aufs Gramm genau': ['{0} g, spot on to the gram', '{0} g, au gramme près'],
+  'genau': ['exact', 'pile'],
+  '{0} (du)': ['{0} (you)', '{0} (toi)'],
+  '{0} (du) 👑': ['{0} (you) 👑', '{0} (toi) 👑'],
+  'Volltreffer! Du vergibst einen Strich': ['Bullseye! You hand out a strike', 'Dans le mille ! Tu donnes une pénalité'],
+  'Volltreffer! {0} vergibt einen Strich': ['Bullseye! {0} hands out a strike', 'Dans le mille ! {0} donne une pénalité'],
+  'Aufs Gramm genau getroffen. Wer bekommt den Strich dazu?': ['Spot on to the gram. Who gets the extra strike?', 'Au gramme près. Qui reçoit la pénalité ?'],
+  'Du vergibst als Host für {0}. Aufs Gramm genau getroffen. Wer bekommt den Strich dazu?': ['As host you hand it out for {0}. Spot on to the gram. Who gets the extra strike?', 'En tant qu’hôte tu donnes pour {0}. Au gramme près. Qui reçoit la pénalité ?'],
+  'Aufs Gramm genau getroffen. Gleich siehst du, wer den Strich dazu bekommt.': ['Spot on to the gram. You’ll see in a moment who gets the extra strike.', 'Au gramme près. Tu verras bientôt qui reçoit la pénalité.'],
+  'Erst den Strich vergeben': ['Hand out the strike first', 'Donne d’abord la pénalité'],
+  'Warte auf den Strich': ['Waiting for the strike', 'En attente de la pénalité'],
+  'Zum Endstand': ['To the final score', 'Voir le classement final'],
+  'Beenden': ['End', 'Terminer'],
+  'Nächste Runde': ['Next round', 'Manche suivante'],
+  'Am meisten zu schwer geschätzt:': ['Guessed too heavy by the most:', 'Plus forte surestimation :'],
+  'Am meisten übrig:': ['Most left over:', 'Le plus de reste :'],
+  'Am meisten zu leicht geschätzt:': ['Guessed too light by the most:', 'Plus forte sous-estimation :'],
+  'Am meisten zu viel getrunken:': ['Overshot the most:', 'A le plus trop bu :'],
+  'Niemand hat zu schwer geschätzt.': ['Nobody guessed too heavy.', 'Personne n’a surestimé.'],
+  'Niemand hatte zu viel übrig.': ['Nobody had too much left.', 'Personne n’avait trop de reste.'],
+  'Niemand hat zu leicht geschätzt.': ['Nobody guessed too light.', 'Personne n’a sous-estimé.'],
+  'Niemand hat zu viel getrunken.': ['Nobody drank too much.', 'Personne n’a trop bu.'],
+  'Dafür gibt es jeweils einen Strich.': ['Each gets a strike for that.', 'Chacun prend une pénalité.'],
+  'Am weitesten daneben geschätzt:': ['Furthest-off guess:', 'Estimation la plus éloignée :'],
+  'Am weitesten vom Ziel weg:': ['Furthest from the target:', 'Le plus loin de la cible :'],
+  'mit {0} g. Dafür gibt es einen Strich.': ['by {0} g. That’s a strike.', 'avec {0} g. Une pénalité.'],
+  'mit {0} g. Gleichstand, jeder bekommt einen Strich.': ['by {0} g. Tie, everyone gets a strike.', 'avec {0} g. Égalité, chacun prend une pénalité.'],
+  'Alle lagen genau richtig, keiner bekommt einen Verliererstrich.': ['Everyone was spot on, nobody gets a loser strike.', 'Tout le monde était pile, personne ne prend de pénalité.'],
+  'hat aufs Gramm getroffen und gibt {0} einen Strich dazu.': ['hit it to the gram and gives {0} an extra strike.', 'a visé au gramme près et donne une pénalité à {0}.'],
+  'hat aufs Gramm getroffen und vergibt einen Strich dazu.': ['hit it to the gram and hands out an extra strike.', 'a visé au gramme près et donne une pénalité.'],
+  'Nächste Runde: Gleichstand beim Meisten im Glas, das Los entscheidet, wer ansagt.': ['Next round: tie for most left, a draw decides who calls.', 'Manche suivante : égalité pour le plus de reste, le tirage au sort désigne l’annonceur.'],
+  'Nächste Runde sagt': ['Next round,', 'Manche suivante,'],
+  'an, mit {0} g am meisten im Glas.': ['calls, having the most left with {0} g.', 'annonce, avec {0} g il a le plus dans son verre.'],
+  'an, mit dem meisten Inhalt.': ['calls, having the most left.', 'annonce, il a le plus de reste.'],
+  'Mit Austrinken beenden': ['End with “Down it”', 'Terminer par un cul sec'],
+  'Letzte Runde: alle trinken aus und schätzen vorher verdeckt ihr Leergewicht.': ['Last round: everyone finishes their drink after secretly guessing their empty weight.', 'Dernière manche : chacun finit sa boisson après avoir estimé en secret son poids à vide.'],
+  'Austrinken als Abschluss geht vor einer Ansage oder nach dem Nachwiegen.': ['A final “Down it” is possible before a call or after weighing again.', 'Le cul sec final est possible avant une annonce ou après la repesée.'],
+  'Sofort beenden': ['End now', 'Terminer maintenant'],
+  'Gewertet wird, was bisher gespielt wurde.': ['Everything played so far counts.', 'Tout ce qui a été joué compte.'],
+  'Es wurde noch keine Runde gewertet.': ['No round has been scored yet.', 'Aucune manche n’a encore été comptée.'],
+  'Spiel beenden': ['End game', 'Terminer la partie'],
+  'Keine Runde gewertet': ['No round scored', 'Aucune manche comptée'],
+  '{0} gewinnt': ['{0} wins', '{0} gagne'],
+  '{0} gewinnen': ['{0} win', '{0} gagnent'],
+  '{0} und {1}': ['{0} and {1}', '{0} et {1}'],
+  'und': ['and', 'et'],
+  'ohne einen einzigen Strich': ['without a single strike', 'sans une seule pénalité'],
+  'mit 1 Strich': ['with 1 strike', 'avec 1 pénalité'],
+  'mit {0} Strichen': ['with {0} strikes', 'avec {0} pénalités'],
+  'Die meisten Striche': ['Most strikes', 'Le plus de pénalités'],
+  'Aufs Gramm getroffen': ['Spot on to the gram', 'Au gramme près'],
+  'Am genauesten': ['Most precise', 'Le plus précis'],
+  '{0}, Ø {1} g daneben': ['{0}, avg. {1} g off', '{0}, en moy. {1} g d’écart'],
+  'Beste Schätzung leer': ['Best empty guess', 'Meilleure estimation à vide'],
+  '{0}, {1} g daneben': ['{0}, {1} g off', '{0}, {1} g d’écart'],
+  'Zusammen getrunken': ['Drunk together', 'Bu ensemble'],
+  '{0} g, gut {1} Halbe': ['{0} g, a good {1} half-litres', '{0} g, plus de {1} bouteilles de 50 cl'],
+  'Ø {0} g daneben': ['avg. {0} g off', 'moy. {0} g d’écart'],
+  '{0}× genau': ['{0}× exact', '{0}× pile'],
+  '{0} · {1}': ['{0} · {1}', '{0} · {1}'],
+  'keine Wertung': ['not scored', 'non compté'],
+  'Ergebnis teilen': ['Share result', 'Partager le résultat'],
+  'Warteraum': ['Lobby', 'Salle d’attente'],
+  'Revanche': ['Rematch', 'Revanche'],
+  'Der Host kann eine Revanche starten.': ['The host can start a rematch.', 'L’hôte peut lancer une revanche.'],
+  'Tisch verlassen': ['Leave table', 'Quitter la table'],
+  'Startseite': ['Home', 'Accueil'],
+  'Ergebnis kopiert': ['Result copied', 'Résultat copié'],
+  'Teilen geht hier leider nicht': ['Sharing isn’t possible here', 'Partage impossible ici'],
+  '1 Strich': ['1 strike', '1 pénalité'],
+  '{0} Striche': ['{0} strikes', '{0} pénalités'],
+  'verschiedene Getränke': ['different drinks', 'boissons différentes'],
+  'Zwischenstand': ['Standings', 'Scores'],
+  'Tisch {0} zeigen': ['Show table {0}', 'Afficher la table {0}'],
+  'Die anderen spielen weiter, der Host kann für dich eintragen.': ['The others keep playing, the host can enter for you.', 'Les autres continuent, l’hôte peut saisir pour toi.'],
+  'Mit dem Link oder dem Code kommst du später wieder an den Tisch, solange das Spiel läuft.': ['With the link or the code you can rejoin later while the game is running.', 'Avec le lien ou le code, tu peux revenir tant que la partie continue.'],
+  'Tisch verlassen?': ['Leave table?', 'Quitter la table ?'],
+  'Zur Startseite': ['To the home screen', 'Vers l’accueil'],
+  'Das Spiel bleibt gespeichert.': ['The game stays saved.', 'La partie reste enregistrée.'],
+  'Spiel verwerfen': ['Discard game', 'Abandonner la partie'],
+  'Das Spiel wird gelöscht und taucht nicht in der Rangliste auf.': ['The game is deleted and won’t appear in the leaderboard.', 'La partie est supprimée et n’apparaît pas au classement.'],
+  'Ja, verwerfen': ['Yes, discard', 'Oui, abandonner'],
+  'Spiel verwerfen?': ['Discard game?', 'Abandonner la partie ?'],
+  'Verbindung unterbrochen. Verbinde neu …': ['Connection lost. Reconnecting …', 'Connexion perdue. Reconnexion …'],
+  'Das Handy, das den Tisch leitet, antwortet nicht. Gleich übernimmt ein anderes.': ['The phone running the table isn’t responding. Another one will take over shortly.', 'Le téléphone qui gère la table ne répond pas. Un autre va prendre le relais.'],
+  'An diesem Tisch läuft ein Spiel ohne dich. Warte, bis der Host zurück in den Warteraum geht.': ['A game without you is running at this table. Wait until the host returns to the lobby.', 'Une partie sans toi est en cours à cette table. Attends que l’hôte revienne dans la salle d’attente.'],
+  'Gast': ['Guest', 'Invité'],
+  'Tisch wird eröffnet …': ['Opening table …', 'Ouverture de la table …'],
+  'Der Tisch konnte nicht eröffnet werden.': ['The table couldn’t be opened.', 'Impossible d’ouvrir la table.'],
+  'Verbinde mit Tisch {0} …': ['Connecting to table {0} …', 'Connexion à la table {0} …'],
+  'Beitritt nicht möglich.': ['Can’t join.', 'Impossible de rejoindre.'],
+  'Zurück an Tisch {0} …': ['Back to table {0} …', 'Retour à la table {0} …'],
+  'Der Tisch ist nicht mehr erreichbar.': ['The table can no longer be reached.', 'La table n’est plus joignable.'],
+  'Komm an meinen Bierwiegen-Tisch. Code: {0}': ['Join my Bierwiegen table. Code: {0}', 'Rejoins ma table Bierwiegen. Code : {0}'],
+  'Link kopiert.': ['Link copied.', 'Lien copié.'],
+  'Mit der Kamera scannen oder unter „Jeder mit eigenem Handy“ den Code {0} eingeben.': ['Scan with the camera or enter the code {0} under “Everyone on their own phone”.', 'Scanne avec l’appareil photo ou saisis le code {0} dans « Chacun sur son téléphone ».'],
+  'Link schicken': ['Send link', 'Envoyer le lien'],
+  'An den Tisch holen': ['Invite to the table', 'Inviter à la table'],
+  'Dein Name': ['Your name', 'Ton nom'],
+  'In dieser Vorschau gibt es keinen Tisch. Er läuft in der Version, die du selbst hochlädst. „Ein Handy für alle“ geht hier.': ['There’s no table mode in this preview. It runs in the version you upload yourself. “One phone for everyone” works here.', 'Pas de mode table dans cet aperçu. Il fonctionne dans la version que tu mets en ligne. « Un téléphone pour tous » fonctionne ici.'],
+  'Einer eröffnet den Tisch, die anderen scannen den QR-Code. Jeder trägt sein Gewicht selbst ein und sieht sofort, auf wie viel er trinken muss.': ['One person opens the table, the others scan the QR code. Everyone enters their own weight and immediately sees what to drink down to.', 'Une personne ouvre la table, les autres scannent le QR code. Chacun saisit son poids et voit tout de suite jusqu’où boire.'],
+  'So sehen dich die anderen': ['How the others see you', 'Comment les autres te voient'],
+  'Gib zuerst deinen Namen ein.': ['Enter your name first.', 'Saisis d’abord ton nom.'],
+  'Tisch eröffnen': ['Open table', 'Ouvrir une table'],
+  'oder': ['or', 'ou'],
+  'Mit Code an einen Tisch': ['Join a table with a code', 'Rejoindre une table avec un code'],
+  'Beitreten': ['Join', 'Rejoindre'],
+  'Der Code hat 5 Buchstaben.': ['The code has 5 letters.', 'Le code compte 5 lettres.'],
+  'Am Tisch braucht jedes Handy Internet. Ohne Netz geht „Ein Handy für alle“.': ['At a table every phone needs internet. Without signal, use “One phone for everyone”.', 'À table, chaque téléphone a besoin d’internet. Sans réseau, utilisez « Un téléphone pour tous ».'],
+  'Einladung': ['Invitation', 'Invitation'],
+  'Du bist an Tisch {0} eingeladen. Wie sollen dich die anderen sehen?': ['You’re invited to table {0}. How should the others see you?', 'Tu es invité à la table {0}. Comment les autres doivent-ils te voir ?'],
+  'Mitspielen': ['Join in', 'Jouer'],
+  'Tisch-Code': ['Table code', 'Code de la table'],
+  'QR-Code vergrößern': ['Enlarge QR code', 'Agrandir le QR code'],
+  'Link an die anderen schicken': ['Send the link to the others', 'Envoyer le lien aux autres'],
+  'Am Tisch ({0} von {1})': ['At the table ({0} of {1})', 'À la table ({0} sur {1})'],
+  'Dein Symbol': ['Your icon', 'Ton icône'],
+  'Dein Symbol und Gefäß': ['Your icon and container', 'Ton icône et contenant'],
+  'Dein Gefäß': ['Your container', 'Ton contenant'],
+  'Antippen zum Wechseln': ['Tap to change', 'Touche pour changer'],
+  'Angesagt wird eine Trinkmenge. Jeder wählt sein Gefäß selbst.': ['The caller sets an amount to drink. Everyone picks their own container.', 'L’annonceur fixe une quantité. Chacun choisit son contenant.'],
+  'Warte auf Mitspieler …': ['Waiting for players …', 'En attente de joueurs …'],
+  'Spiel starten ({0} Spieler)': ['Start game ({0} players)', 'Lancer la partie ({0} joueurs)'],
+  'Du bist Host: Du kannst für andere eintragen, Werte korrigieren und das Spiel beenden. Fällt dein Handy aus, übernimmt ein anderes.': ['You’re the host: you can enter for others, correct values and end the game. If your phone drops out, another one takes over.', 'Tu es l’hôte : tu peux saisir pour les autres, corriger des valeurs et terminer la partie. Si ton téléphone lâche, un autre prend le relais.'],
+  'Warte, bis {0} das Spiel startet.': ['Wait until {0} starts the game.', 'Attends que {0} lance la partie.'],
+  'der Host': ['the host', 'l’hôte'],
+  'Alle das Gleiche, {0}, {1}.': ['All the same, {0}, {1}.', 'Tous pareil, {0}, {1}.'],
+  'Verschiedene Getränke, {0}.': ['Different drinks, {0}.', 'Boissons différentes, {0}.'],
+  'Verbunden über {0}.': ['Connected via {0}.', 'Connecté via {0}.'],
+  'Ihr braucht': ['You need', 'Il vous faut'],
+  'Eine Küchenwaage, ein Getränk pro Person und dieses Handy. Was ein Strich bedeutet, macht ihr vorher aus. Geht genauso gut mit Alkoholfreiem.': ['A kitchen scale, one drink per person and this phone. Agree beforehand what a strike means. Works just as well with alcohol-free drinks.', 'Une balance de cuisine, une boisson par personne et ce téléphone. Décidez avant ce que vaut une pénalité. Ça marche aussi sans alcool.'],
+  '1. Wiegen': ['1. Weigh', '1. Peser'],
+  'Jeder stellt sein volles Getränk auf die Waage und tippt das Gewicht ein.': ['Everyone puts their full drink on the scale and types in the weight.', 'Chacun pose sa boisson pleine sur la balance et saisit le poids.'],
+  '2. Ansagen': ['2. Call', '2. Annoncer'],
+  'Wer am meisten im Glas hat, sagt an, auch in jeder weiteren Runde. Bei Gleichstand entscheidet das Los.': ['Whoever has the most left calls, in every round. Ties are decided by a draw.', 'Celui qui a le plus dans son verre annonce, à chaque manche. En cas d’égalité, tirage au sort.'],
+  'Alle das Gleiche:': ['All the same:', 'Tous pareil :'],
+  'ein Zielgewicht für alle, mindestens 10 g unter dem leichtesten Getränk. Wer vorher zu viel getrunken hat, zieht das nächste Ziel also mit runter.': ['one target weight for everyone, at least 10 g below the lightest drink. So whoever drank too much drags the next target down.', 'un poids cible pour tous, au moins 10 g sous la boisson la plus légère. Celui qui a trop bu fait donc baisser la cible suivante.'],
+  'Verschiedene Getränke:': ['Different drinks:', 'Boissons différentes :'],
+  'eine Trinkmenge, etwa 120 g. Die App rechnet jedem sein eigenes Zielgewicht aus.': ['an amount to drink, e.g. 120 g. The app works out everyone’s own target weight.', 'une quantité à boire, par ex. 120 g. L’appli calcule le poids cible de chacun.'],
+  '3. Trinken': ['3. Drink', '3. Boire'],
+  'Alle gleichzeitig, einmal ansetzen, nicht absetzen, nicht zwischendurch wiegen oder nachschauen.': ['Everyone at once, one go, don’t put it down, no weighing or peeking in between.', 'Tous en même temps, d’une traite, sans reposer, sans peser ni regarder entre-temps.'],
+  '4. Nachwiegen und werten': ['4. Weigh again and score', '4. Repeser et compter'],
+  'Wer am weitesten vom Ziel weg ist, bekommt einen Strich. Bei Gleichstand alle.': ['Whoever is furthest from the target gets a strike. On a tie, all of them.', 'Le plus éloigné de la cible prend une pénalité. En cas d’égalité, tous.'],
+  'Einen Strich bekommt, wer am meisten übrig hat, und einen, wer am meisten zu viel getrunken hat.': ['One strike for whoever has the most left, and one for whoever overshot the most.', 'Une pénalité pour celui qui a le plus de reste, et une pour celui qui a le plus trop bu.'],
+  '5. Volltreffer': ['5. Bullseye', '5. Dans le mille'],
+  'Wer aufs Gramm genau trifft, vergibt zusätzlich einen Strich an jemand anderen. Treffen zwei, vergeben beide.': ['Whoever hits it to the gram hands out an extra strike to someone else. If two hit, both hand one out.', 'Celui qui tombe pile au gramme donne une pénalité à quelqu’un d’autre. Si deux y arrivent, les deux en donnent une.'],
+  '6. Austrinken': ['6. Down it', '6. Cul sec'],
+  'Wird angeboten, sobald jemand fast leer ist, und ist Pflicht, wenn kaum noch etwas drin ist. Vorher schätzt jeder verdeckt, was seine leere Flasche wiegt, gewertet wird die Schätzung. Danach ist Schluss. Auch „Spiel beenden“ kann mit einer Austrinkrunde enden.': ['Offered as soon as someone is almost empty, and mandatory when there’s hardly anything left. First everyone secretly guesses what their empty bottle weighs; the guess is scored. Then it’s over. “End game” can also finish with a “Down it” round.', 'Proposé dès que quelqu’un a presque fini, et obligatoire quand il ne reste presque rien. D’abord chacun estime en secret le poids de sa bouteille vide, c’est l’estimation qui compte. Ensuite c’est fini. « Terminer la partie » peut aussi se conclure par un cul sec.'],
+  'Gewonnen': ['Winner', 'Victoire'],
+  'hat, wer am Ende die wenigsten Striche hat. Trinkt verantwortungsvoll und fahrt danach nicht mehr.': ['is whoever has the fewest strikes at the end. Drink responsibly and don’t drive afterwards.', 'pour celui qui a le moins de pénalités à la fin. Buvez de façon responsable et ne prenez pas le volant.'],
+  'Noch keine Spiele beendet. Nach dem ersten Endstand steht hier, wer wie oft gewonnen hat.': ['No finished games yet. After the first final score you’ll see here who won how often.', 'Aucune partie terminée. Après le premier classement final, tu verras ici qui a gagné combien de fois.'],
+  '1 Spiel': ['1 game', '1 partie'],
+  '{0} Spiele': ['{0} games', '{0} parties'],
+  'Ø {0} Striche': ['avg. {0} strikes', 'moy. {0} pénalités'],
+  'Sieg': ['win', 'victoire'],
+  'Siege': ['wins', 'victoires'],
+  'Gezählt wird nach Namen: Wer immer gleich heißt, landet in einer Zeile, egal mit welchem Getränk. Gespeichert ist die Liste nur auf diesem Handy.': ['Counted by name: whoever always uses the same name ends up in one row, whatever they drink. The list is only stored on this phone.', 'Compté par nom : même nom, même ligne, quelle que soit la boisson. La liste n’est enregistrée que sur ce téléphone.'],
+  'Rangliste leeren': ['Clear leaderboard', 'Vider le classement'],
+  'Alle beendeten Spiele werden von diesem Handy gelöscht.': ['All finished games are deleted from this phone.', 'Toutes les parties terminées sont supprimées de ce téléphone.'],
+  'Ja, leeren': ['Yes, clear', 'Oui, vider'],
+  'Rangliste leeren?': ['Clear leaderboard?', 'Vider le classement ?'],
+  'Schließen': ['Close', 'Fermer'],
+  'Das laufende Spiel wird dabei verworfen und nicht gewertet.': ['The current game will be discarded and not scored.', 'La partie en cours sera abandonnée sans être comptée.'],
+  'Neues Spiel anlegen': ['Start new game', 'Créer une partie'],
+  'Lieber weiterspielen': ['Keep playing', 'Continuer plutôt'],
+  'Neues Spiel?': ['New game?', 'Nouvelle partie ?'],
+  'Kein Relay erreichbar. Prüfe deine Internetverbindung und versuche es noch einmal.': ['No relay reachable. Check your internet connection and try again.', 'Aucun relais joignable. Vérifie ta connexion internet et réessaie.'],
+  'Der Relay für diesen Raum ist von deinem Netz aus nicht erreichbar. Prüfe deine Verbindung oder wechsle das Netz (WLAN oder mobile Daten).': ['The relay for this room can’t be reached from your network. Check your connection or switch networks (Wi-Fi or mobile data).', 'Le relais de cette salle est injoignable depuis ton réseau. Vérifie ta connexion ou change de réseau (Wi-Fi ou données mobiles).'],
+  'Der Raumcode hat 5 Buchstaben.': ['The room code has 5 letters.', 'Le code de salle compte 5 lettres.'],
+  'Raum nicht gefunden. Stimmt der Code, und ist der Raum noch offen?': ['Room not found. Is the code right and is the room still open?', 'Salle introuvable. Le code est-il correct et la salle encore ouverte ?'],
+  'Raum nicht gefunden. Vielleicht ist die Partie schon vorbei.': ['Room not found. Maybe the game is already over.', 'Salle introuvable. La partie est peut-être déjà terminée.'],
+  'Beitritt abgelehnt': ['Join refused', 'Accès refusé'],
+  'Du bist nicht mehr in diesem Raum.': ['You’re no longer in this room.', 'Tu n’es plus dans cette salle.'],
+  'Keine Antwort vom Raum. Prüfe deine Verbindung.': ['No answer from the room. Check your connection.', 'Pas de réponse de la salle. Vérifie ta connexion.'],
+  'Glasflasche 0,5 l': ['Glass bottle 0.5 l', 'Bouteille en verre 0,5 l'],
+  'Flasche 0,5': ['Bottle 0.5', 'Bouteille 0,5'],
+  'Fl. 0,5': ['Btl. 0.5', 'Bout. 0,5'],
+  'Glasflasche 0,33 l': ['Glass bottle 0.33 l', 'Bouteille en verre 0,33 l'],
+  'Flasche 0,33': ['Bottle 0.33', 'Bouteille 0,33'],
+  'Fl. 0,33': ['Btl. 0.33', 'Bout. 0,33'],
+  'Dose 0,5 l': ['Can 0.5 l', 'Canette 0,5 l'],
+  'Dose 0,5': ['Can 0.5', 'Canette 0,5'],
+  'Dose 0,33 l': ['Can 0.33 l', 'Canette 0,33 l'],
+  'Dose 0,33': ['Can 0.33', 'Canette 0,33'],
+  'Anderes Gefäß': ['Other container', 'Autre contenant'],
+  'Anderes': ['Other', 'Autre'],
+  'Mindestens zwei Spieler': ['At least two players', 'Au moins deux joueurs'],
+  'Gerade wird nicht gewogen.': ['Nobody is weighing right now.', 'Pas de pesée en ce moment.'],
+  'Unbekannter Spieler.': ['Unknown player.', 'Joueur inconnu.'],
+  'Unbekannter Spieler': ['Unknown player', 'Joueur inconnu'],
+  'Bitte zwischen {0} und {1} g eingeben.': ['Please enter between {0} and {1} g.', 'Saisis entre {0} et {1} g.'],
+  'Schwerer als vorher ({0} g). Vertippt? Nochmal OK übernimmt den Wert.': ['Heavier than before ({0} g). Typo? Press OK again to keep the value.', 'Plus lourd qu’avant ({0} g). Faute de frappe ? Appuie encore sur OK pour garder la valeur.'],
+  '{0} g vom Ziel weg. Stimmt das? Nochmal OK übernimmt den Wert.': ['{0} g off the target. Is that right? Press OK again to keep the value.', '{0} g d’écart avec la cible. C’est juste ? Appuie encore sur OK pour garder la valeur.'],
+  'Die leere Flasche wiegt sicher weniger als jetzt ({0} g).': ['The empty bottle surely weighs less than now ({0} g).', 'La bouteille vide pèse sûrement moins que maintenant ({0} g).'],
+  'Weicht stark von den anderen ab (um {0} g). Vertippt? Nochmal OK übernimmt den Wert.': ['Very different from the others (around {0} g). Typo? Press OK again to keep the value.', 'Très différent des autres (environ {0} g). Faute de frappe ? Appuie encore sur OK pour garder la valeur.'],
+  'Falsche Phase': ['Wrong phase', 'Mauvaise phase'],
+  'Es fehlen noch Startgewichte': ['Starting weights are still missing', 'Il manque encore des poids de départ'],
+  'Jetzt geht nur noch Austrinken': ['Only “Down it” is possible now', 'Seul le cul sec est encore possible'],
+  'Ziel muss zwischen {0} und {1} g liegen': ['Target must be between {0} and {1} g', 'La cible doit être entre {0} et {1} g'],
+  'Trinkmenge muss zwischen {0} und {1} g liegen': ['Amount must be between {0} and {1} g', 'La quantité doit être entre {0} et {1} g'],
+  'Austrinken geht erst, wenn jemand fast leer ist': ['“Down it” only works once someone is almost empty', 'Le cul sec n’est possible que si quelqu’un a presque fini'],
+  'Es fehlen noch Schätzungen': ['Guesses are still missing', 'Il manque encore des estimations'],
+  'Es fehlen noch Endgewichte': ['Final weights are still missing', 'Il manque encore des poids finaux'],
+  'Dieser Spieler darf keinen Strich vergeben': ['This player can’t hand out a strike', 'Ce joueur ne peut pas donner de pénalité'],
+  'Den Strich bekommt jemand anderes': ['The strike goes to someone else', 'La pénalité va à quelqu’un d’autre'],
+  'Erst alle Striche vergeben': ['Hand out all strikes first', 'Donne d’abord toutes les pénalités'],
+  'Nach dem Austrinken ist Schluss': ['After “Down it” the game is over', 'Après le cul sec, c’est fini'],
+  'Es wurde schon ausgetrunken': ['Already downed', 'Déjà bu cul sec'],
+  'Gerade nicht möglich': ['Not possible right now', 'Impossible pour le moment'],
+  'Startgewichte lassen sich nur vor der ersten Ansage ändern.': ['Starting weights can only be changed before the first call.', 'Les poids de départ ne se modifient qu’avant la première annonce.'],
+  'Korrigieren geht nach dem Nachwiegen.': ['Corrections are possible after weighing again.', 'La correction est possible après la repesée.'],
+  'In dieser Runde wurde nicht geschätzt.': ['There were no guesses this round.', 'Pas d’estimation dans cette manche.'],
+  'Die leere Flasche wiegt sicher weniger als vorher.': ['The empty bottle surely weighs less than before.', 'La bouteille vide pèse sûrement moins qu’avant.'],
+  'Unbekannter Wert': ['Unknown value', 'Valeur inconnue'],
+  'Ungültiger Zug': ['Invalid move', 'Coup invalide'],
+  'Unbekannter Zug': ['Unknown move', 'Coup inconnu'],
+  'Am Tisch läuft schon ein Spiel. Sobald der Host zurück in den Warteraum geht, kannst du dich dazusetzen.': ['A game is already running at this table. Once the host goes back to the lobby, you can join.', 'Une partie est déjà en cours. Dès que l’hôte revient dans la salle d’attente, tu peux rejoindre.'],
+  'Der Tisch ist voll ({0} Spieler).': ['The table is full ({0} players).', 'La table est pleine ({0} joueurs).'],
+  'Du sitzt nicht an diesem Tisch.': ['You’re not at this table.', 'Tu n’es pas à cette table.'],
+  'Ungültige Nachricht': ['Invalid message', 'Message invalide'],
+  'Das Spiel läuft schon.': ['The game is already running.', 'La partie a déjà commencé.'],
+  'Nur der Host ändert die Einstellungen.': ['Only the host changes the settings.', 'Seul l’hôte modifie les réglages.'],
+  'Nur der Host startet das Spiel.': ['Only the host starts the game.', 'Seul l’hôte lance la partie.'],
+  'Das Spiel läuft noch.': ['The game is still running.', 'La partie est encore en cours.'],
+  'Nur der Host kann das.': ['Only the host can do that.', 'Seul l’hôte peut faire ça.'],
+  'Es läuft kein Spiel.': ['No game is running.', 'Aucune partie en cours.'],
+  'Du spielst in diesem Spiel nicht mit.': ['You’re not playing in this game.', 'Tu ne joues pas dans cette partie.'],
+  'Unbekannte Aktion': ['Unknown action', 'Action inconnue'],
+  'Eintragen kann jeder nur für sich selbst. Der Host kann für andere eintragen.': ['Everyone enters only for themselves. The host can enter for others.', 'Chacun ne saisit que pour soi. L’hôte peut saisir pour les autres.'],
+  'Ansagen darf nur, wer am meisten im Glas hat.': ['Only whoever has the most left can call.', 'Seul celui qui a le plus dans son verre peut annoncer.'],
+  'Den Strich vergibt, wer genau getroffen hat.': ['The strike is handed out by whoever hit it exactly.', 'C’est celui qui a visé juste qui donne la pénalité.'],
+  'Beenden kann nur der Host.': ['Only the host can end the game.', 'Seul l’hôte peut terminer la partie.'],
+  'Das kann nur der Host.': ['Only the host can do that.', 'Seul l’hôte peut faire ça.'],
+  'Es braucht mindestens zwei Spieler am Tisch.': ['At least two players are needed at the table.', 'Il faut au moins deux joueurs à la table.'],
+  'Sprache': ['Language', 'Langue'],
+  'QR-Code zum Beitreten': ['QR code to join', 'QR code pour rejoindre'],
+  '{0} gewinnt nach {1}.': ['{0} wins after {1}.', '{0} gagne après {1}.'],
+  '{0} gewinnen nach {1}.': ['{0} win after {1}.', '{0} gagnent après {1}.'],
+  '{0}. {1}: {2}': ['{0}. {1}: {2}', '{0}. {1} : {2}'],
+};
+
+return module.exports;})(__req);
 __m["app"]=(function(require){var module={exports:{}};var exports=module.exports;
 'use strict';
 const E = require('../shared/engine.js');
 const Net = require('./net.js');
+const I18N = require('./i18n.js');
+const LANG = require('./lang.js');
+const t = I18N.t;
 const QR = require('../vendor/qrcode.js');
 
 const APP = 'Bierwiegen';
-const VERSION = '1.1';
+const VERSION = '1.2';
 /* Angaben für Impressum und Datenschutz, beim Bauen aus legal.json eingesetzt */
 const LEGAL = {"name":"Sebastian Straub","street":"Enzianweg 1","city":"89269 Vöhringen","email":"seba.straub99@gmail.com","phone":""};
 const ICON = {
@@ -5988,8 +6712,8 @@ function el(tag, cls, text) {
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 }
-const fmt = (n) => Number(n).toLocaleString('de-DE');
-const fmt1 = (n) => Number(n).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+const fmt = (n) => Number(n).toLocaleString(I18N.locale());
+const fmt1 = (n) => Number(n).toLocaleString(I18N.locale(), { maximumFractionDigits: 1 });
 const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n));
 
 /* ---------- Speicher ---------- */
@@ -6948,9 +7672,9 @@ function explain(r) {
   }
   if (!out && r.done) {
     const pick = E.pickGm(G, r.end, () => 0);
-    parts.push(pick.tied ? 'Nächste Runde: Gleichstand beim Meisten im Glas, das Los entscheidet, wer ansagt.' : `Nächste Runde sagt <b>${esc(nameOf(pick.gm))}</b> an, ${G.drink === 'same' ? 'mit ' + fmt(r.end[pick.gm]) + ' g' : 'mit'} am meisten im Glas.`);
+    parts.push(pick.tied ? 'Nächste Runde: Gleichstand beim Meisten im Glas, das Los entscheidet, wer ansagt.' : `Nächste Runde sagt <b>${esc(nameOf(pick.gm))}</b> ${G.drink === 'same' ? 'an, mit ' + fmt(r.end[pick.gm]) + ' g am meisten im Glas.' : 'an, mit dem meisten Inhalt.'}`);
   }
-  box.innerHTML = parts.join(' ');
+  box.innerHTML = parts.map((x) => '<span>' + x + '</span>').join(' ');
   return box;
 }
 
@@ -7111,8 +7835,10 @@ function renderOver(body) {
 
 async function share() {
   const s = E.stats(G);
-  const lines = s.table.map((x) => `${x.rank}. ${nameOf(x.pid)}: ${x.strikes} ${x.strikes === 1 ? 'Strich' : 'Striche'}`);
-  const text = `${APP}: ${andList(s.winners.map(nameOf))} ${s.winners.length > 1 ? 'gewinnen' : 'gewinnt'} nach ${s.rounds} ${s.rounds === 1 ? 'Runde' : 'Runden'}.\n${lines.join('\n')}${s.total ? `\nZusammen getrunken: ${fmt(s.total)} g` : ''}`;
+  const lines = s.table.map((x) => t('{0}. {1}: {2}', x.rank, nameOf(x.pid), x.strikes === 1 ? t('1 Strich') : t('{0} Striche', x.strikes)));
+  const rounds = s.rounds === 1 ? t('1 Runde') : t('{0} Runden', s.rounds);
+  const head = t(s.winners.length > 1 ? '{0} gewinnen nach {1}.' : '{0} gewinnt nach {1}.', andListT(s.winners.map(nameOf)), rounds);
+  const text = `${APP}: ${head}\n${lines.join('\n')}${s.total ? '\n' + t('Zusammen getrunken') + ': ' + fmt(s.total) + ' g' : ''}`;
   const url = /^https:/.test(location.href) && !inClaude() ? location.href.split(/[?#]/)[0] : '';
   try {
     if (navigator.share) {
@@ -7128,6 +7854,12 @@ async function share() {
   } catch (e) {
     toast('Teilen geht hier leider nicht');
   }
+}
+
+/* Namensliste in der gewählten Sprache (für Texte außerhalb der Seite, z. B. Teilen) */
+function andListT(arr) {
+  if (arr.length < 2) return arr.join('');
+  return t('{0} und {1}', arr.slice(0, -1).join(', '), arr[arr.length - 1]);
 }
 
 /* ---------- Zwischenstand, Menü, Regeln ---------- */
@@ -7352,7 +8084,7 @@ function shareUrl(code) {
 
 async function shareRoom(code) {
   const url = shareUrl(code);
-  const text = `Komm an meinen ${APP}-Tisch. Code: ${code}`;
+  const text = t('Komm an meinen Bierwiegen-Tisch. Code: {0}', code);
   try {
     if (navigator.share) {
       await navigator.share({ title: APP, text, url });
@@ -7724,6 +8456,14 @@ function hasLegal() {
   return !!(LEGAL && LEGAL.name && LEGAL.street && LEGAL.city && LEGAL.email);
 }
 
+function legalNote(w) {
+  w.setAttribute('data-no-i18n', '');
+  if (I18N.lang === 'de') return w;
+  const box = el('div', 'stack');
+  box.append(el('p', 'hint', 'Rechtliche Angaben gibt es nur auf Deutsch.'), w);
+  return box;
+}
+
 function openImpressum() {
   const w = el('div', 'legaltext');
   w.innerHTML =
@@ -7731,7 +8471,7 @@ function openImpressum() {
     `<section><h3>Kontakt</h3><p>E-Mail: ${esc(LEGAL.email)}${LEGAL.phone ? '<br>Telefon: ' + esc(LEGAL.phone) : ''}</p></section>` +
     `<section><h3>Verantwortlich für den Inhalt</h3><p>${esc(LEGAL.name)}, Anschrift wie oben</p></section>` +
     `<p class="hint">${APP} ist ein privates Projekt ohne Werbung und ohne Gewinnabsicht. Das Spiel richtet sich an Erwachsene.</p>`;
-  openSheet('imp', 'Impressum', w);
+  openSheet('imp', 'Impressum', legalNote(w));
 }
 
 function openPrivacy() {
@@ -7745,11 +8485,18 @@ function openPrivacy() {
     `<section><h3>Keine weitere Auswertung</h3><p>Es gibt keine Analyse-Werkzeuge, keine Zähler, keine Werbung und keine eingebundenen sozialen Netzwerke. Der Betreiber erhält keine Spieldaten.</p></section>` +
     `<section><h3>Deine Rechte</h3><p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch sowie das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren. Der Betreiber speichert selbst keine Daten über einzelne Spieler. Anfragen richtest du an die oben genannte Adresse.</p></section>` +
     `<p class="hint">Stand: Dezember 2026</p>`;
-  openSheet('ds', 'Datenschutz', w);
+  openSheet('ds', 'Datenschutz', legalNote(w));
 }
 
 /* ---------- Start ---------- */
 function init() {
+  I18N.init(LANG);
+  $('hLang').appendChild(I18N.picker('langpick'));
+  I18N.onChange(() => {
+    renderHome();
+    if (S.screen === 'game') render();
+    if (S.screen === 'setup' && S.draft) renderSetup();
+  });
   for (const b of document.querySelectorAll('[data-back]')) {
     b.innerHTML = ICON.back;
     b.onclick = () => {

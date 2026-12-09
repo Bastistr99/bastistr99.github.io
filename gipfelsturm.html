@@ -1697,13 +1697,53 @@ button.goal em {
   line-height: 1.4;
 }
 
+/* Sprachwahl */
+.topbar {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.topbar .hubback {
+  margin-bottom: 0;
+}
+#hLang {
+  margin-left: auto;
+}
+.langpick {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+}
+.langpick button {
+  min-width: 40px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink2, var(--ink));
+  font: 700 13.5px/1 var(--body, system-ui, sans-serif);
+  cursor: pointer;
+}
+.langpick button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+
 </style>
 </head>
 <body>
 <div id="app">
 
   <section id="home" class="screen home scroll">
-    <a id="hHub" class="hubback" href="./" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Alle Spiele</a>
+    <div class="topbar">
+      <a id="hHub" class="hubback" href="./" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Alle Spiele</a>
+      <div id="hLang"></div>
+    </div>
     <div class="fan" id="fan" aria-hidden="true"></div>
     <h1 class="wordmark">Gipfelsturm</h1>
     <p class="lede">Zehn Etappen bis zum Gipfel. Sammle Zwillinge, Folgen und Farben, leg deine Etappe aus und werde alle Karten los. Wer zuerst oben steht, gewinnt.</p>
@@ -1822,6 +1862,727 @@ button.goal em {
 <script>
 (function(){
 var __m={};function __req(p){var k=p.replace(/^.*\//,'').replace(/\.js$/,'');if(!(k in __m))throw new Error('Modul fehlt: '+k);return __m[k];}
+__m["i18n"]=(function(require){var module={exports:{}};var exports=module.exports;
+'use strict';
+/*
+ * Übersetzer für alle Spiele auf bastistr99.github.io.
+ *
+ * Der Code bleibt deutsch. Jeder sichtbare Text, der im DOM landet, wird über ein Wörterbuch
+ * (Schlüssel = deutscher Text) in die gewählte Sprache gebracht. Texte mit wechselnden Teilen
+ * stehen als Muster mit {0}, {1} … im Wörterbuch; die eingesetzten Teile werden ihrerseits
+ * übersetzt, falls sie selbst ein Eintrag sind (z. B. „Du“).
+ *
+ * Die Sprache gilt für die ganze Domain (localStorage „bs.lang“): einmal wählen, alle Spiele folgen.
+ */
+const LANGS = [
+  { id: 'de', label: 'Deutsch', short: 'DE' },
+  { id: 'en', label: 'English', short: 'EN' },
+  { id: 'fr', label: 'Français', short: 'FR' },
+];
+const KEY = 'bs.lang';
+const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
+
+let lang = 'de';
+let dict = {};
+let patterns = [];
+const orig = new WeakMap(); /* Textknoten → { de, shown } */
+const origAttr = new WeakMap(); /* Element → { attr: { de, shown } } */
+let observer = null;
+const listeners = [];
+const miss = new Set();
+let audit = false;
+
+function detect() {
+  try {
+    const s = localStorage.getItem(KEY);
+    if (s && LANGS.some((l) => l.id === s)) return s;
+  } catch (e) {}
+  const nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'de';
+  const p = String(nav).slice(0, 2).toLowerCase();
+  if (p === 'de' || p === 'fr') return p;
+  return 'en';
+}
+
+function compile() {
+  patterns = [];
+  for (const k of Object.keys(dict)) {
+    if (!/\{\d+\}/.test(k)) continue;
+    const parts = k.split(/(\{\d+\})/);
+    let re = '^';
+    const order = [];
+    for (const part of parts) {
+      const m = /^\{(\d+)\}$/.exec(part);
+      if (m) {
+        re += '([\\s\\S]+?)';
+        order.push(+m[1]);
+      } else re += part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+    re += '$';
+    patterns.push({ re: new RegExp(re), order, key: k, weight: k.replace(/\{\d+\}/g, '').length });
+  }
+  patterns.sort((a, b) => b.weight - a.weight);
+}
+
+const idx = () => (lang === 'en' ? 0 : lang === 'fr' ? 1 : -1);
+
+/* Übersetzt einen ganzen deutschen Text (ohne führende/folgende Leerzeichen). null = unbekannt. */
+function lookup(s, depth) {
+  const i = idx();
+  if (i < 0) return s;
+  const e = dict[s];
+  if (e) return e[i] != null ? e[i] : s;
+  for (const p of patterns) {
+    const m = p.re.exec(s);
+    if (!m) continue;
+    const e2 = dict[p.key];
+    let out = e2[i];
+    if (out == null) return s;
+    p.order.forEach((n, j) => {
+      let v = m[j + 1];
+      if ((depth || 0) < 2) {
+        const sub = lookup(v, (depth || 0) + 1);
+        if (sub != null) v = sub;
+      }
+      out = out.split('{' + n + '}').join(v);
+    });
+    return out;
+  }
+  return null;
+}
+
+/* Für Code: t('Runde {0}', 3) */
+function t(s, ...args) {
+  if (audit && !known(s)) noteMiss(s);
+  let out = lang === 'de' ? s : lookup(s) ?? s;
+  args.forEach((a, n) => {
+    out = out.split('{' + n + '}').join(String(a));
+  });
+  return out;
+}
+
+function worth(s) {
+  return /[A-Za-zÄÖÜäöüß]{2,}/.test(s);
+}
+
+/* Prüfmodus: ist ein Text im Wörterbuch abgedeckt? Allgemeine Muster ({0} und {1}) zählen nur, wenn die Teile selbst passen. */
+function known(s, depth) {
+  if (!worth(s)) return true;
+  if (dict[s]) return true;
+  for (const p of patterns) {
+    const m = p.re.exec(s);
+    if (!m) continue;
+    if (p.weight > 5) return true;
+    if ((depth || 0) > 2) return false;
+    return m.slice(1).every((v) => known(v, (depth || 0) + 1));
+  }
+  return false;
+}
+
+function noteMiss(s) {
+  if (miss.has(s)) return;
+  miss.add(s);
+  if (typeof console !== 'undefined') console.debug('[i18n-miss] ' + s);
+}
+
+function trText(raw) {
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(raw);
+  const core = m[2];
+  if (!core || !worth(core)) return raw;
+  if (audit && !known(core)) noteMiss(core);
+  if (lang === 'de') return raw;
+  const out = lookup(core);
+  if (out == null) return raw;
+  return m[1] + out + m[3];
+}
+
+function skip(el) {
+  for (let n = el; n; n = n.parentNode) {
+    if (n.nodeType !== 1) continue;
+    const tag = n.nodeName;
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA') return true;
+    if (n.hasAttribute && n.hasAttribute('data-no-i18n')) return true;
+  }
+  return false;
+}
+
+function doText(node) {
+  if (skip(node.parentNode)) return;
+  let rec = orig.get(node);
+  const cur = node.nodeValue;
+  if (!rec || cur !== rec.shown) {
+    rec = { de: cur, shown: cur };
+    orig.set(node, rec);
+  }
+  const next = trText(rec.de);
+  if (next !== cur) node.nodeValue = next;
+  rec.shown = next;
+}
+
+function doAttrs(el) {
+  if (skip(el)) return;
+  let recs = origAttr.get(el);
+  for (const a of ATTRS) {
+    if (!el.hasAttribute(a)) continue;
+    const cur = el.getAttribute(a);
+    if (!recs) {
+      recs = {};
+      origAttr.set(el, recs);
+    }
+    let r = recs[a];
+    if (!r || cur !== r.shown) r = recs[a] = { de: cur, shown: cur };
+    const next = trText(r.de);
+    if (next !== cur) el.setAttribute(a, next);
+    r.shown = next;
+  }
+}
+
+function walkTree(root) {
+  if (!root) return;
+  if (root.nodeType === 3) return doText(root);
+  if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+  if (root.nodeType === 1) {
+    if (skip(root)) return;
+    doAttrs(root);
+  }
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let n = w.nextNode();
+  while (n) {
+    if (n.nodeType === 3) doText(n);
+    else doAttrs(n);
+    n = w.nextNode();
+  }
+}
+
+function onMutations(list) {
+  for (const m of list) {
+    if (m.type === 'characterData') doText(m.target);
+    else if (m.type === 'attributes') doAttrs(m.target);
+    else for (const n of m.addedNodes) walkTree(n);
+  }
+}
+
+function applyAll() {
+  document.documentElement.lang = lang;
+  if (document.title) {
+    if (!applyAll.title) applyAll.title = document.title;
+    document.title = lang === 'de' ? applyAll.title : lookup(applyAll.title) || applyAll.title;
+  }
+  walkTree(document.body);
+}
+
+function init(dictionary, opts) {
+  dict = dictionary || {};
+  audit = !!(opts && opts.audit) || (typeof location !== 'undefined' && /[?&]i18naudit/.test(location.search));
+  try {
+    if (localStorage.getItem('bs.i18naudit') === '1') audit = true;
+  } catch (e) {}
+  compile();
+  lang = detect();
+  applyAll();
+  if (!observer && typeof MutationObserver !== 'undefined') {
+    observer = new MutationObserver(onMutations);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  }
+  if (typeof window !== 'undefined') window.__i18n = { miss, get lang() { return lang; }, setLang };
+}
+
+function setLang(l) {
+  if (!LANGS.some((x) => x.id === l)) return;
+  lang = l;
+  try {
+    localStorage.setItem(KEY, l);
+  } catch (e) {}
+  applyAll();
+  for (const f of listeners) f(l);
+}
+
+function onChange(f) {
+  listeners.push(f);
+}
+
+/* Zahlen im Format der Sprache */
+function locale() {
+  return lang === 'en' ? 'en-GB' : lang === 'fr' ? 'fr-FR' : 'de-DE';
+}
+
+/* Kleine Sprachwahl: drei Knöpfe DE / EN / FR. cls = Klasse der Gruppe aus dem Stil des Spiels. */
+function picker(cls) {
+  const box = document.createElement('div');
+  box.className = cls || 'langpick';
+  box.setAttribute('role', 'group');
+  box.setAttribute('data-no-i18n', '');
+  box.setAttribute('aria-label', 'Sprache / Language / Langue');
+  const draw = () => {
+    box.innerHTML = '';
+    for (const l of LANGS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = l.short;
+      b.title = l.label;
+      b.setAttribute('aria-label', l.label);
+      b.setAttribute('aria-pressed', String(l.id === lang));
+      b.onclick = () => {
+        setLang(l.id);
+        draw();
+      };
+      box.appendChild(b);
+    }
+  };
+  draw();
+  onChange(draw);
+  return box;
+}
+
+/* Nur beim Bauen (Node, ohne Seite): Wörterbuch und Sprache setzen, um Texte vorab zu übersetzen */
+function _use(dictionary, l) {
+  dict = dictionary || {};
+  compile();
+  lang = l;
+}
+
+module.exports = { init, t, setLang, _use, onChange, picker, locale, LANGS, get lang() { return lang; }, lookup, _miss: miss };
+
+return module.exports;})(__req);
+__m["lang-common"]=(function(require){var module={exports:{}};var exports=module.exports;
+'use strict';
+/* Texte, die in allen Spielen gleich sind (Startseiten-Link, Rechtliches, Mehrspieler-Verbindung). */
+module.exports = {
+  'Alle Spiele': ['All games', 'Tous les jeux'],
+  'Impressum': ['Legal notice', 'Mentions légales'],
+  'Datenschutz': ['Privacy', 'Confidentialité'],
+  'Rechtliche Angaben gibt es nur auf Deutsch.': ['Legal information is only available in German.', 'Les informations légales ne sont disponibles qu’en allemand.'],
+  'Zurück': ['Back', 'Retour'],
+  'Schließen': ['Close', 'Fermer'],
+  'Menü': ['Menu', 'Menu'],
+  'Version {0}': ['Version {0}', 'Version {0}'],
+  'Version': ['Version', 'Version'],
+  'Sprache': ['Language', 'Langue'],
+  'QR-Code zum Beitreten': ['QR code to join', 'QR code pour rejoindre'],
+  'QR-Code vergrößern': ['Enlarge QR code', 'Agrandir le QR code'],
+  'Weiterspielen': ['Continue', 'Reprendre'],
+  'Link kopiert.': ['Link copied.', 'Lien copié.'],
+  'Kein Relay erreichbar. Prüfe deine Internetverbindung und versuche es noch einmal.': ['No relay reachable. Check your internet connection and try again.', 'Aucun relais joignable. Vérifie ta connexion internet et réessaie.'],
+  'Der Relay für diesen Raum ist von deinem Netz aus nicht erreichbar. Prüfe deine Verbindung oder wechsle das Netz (WLAN oder mobile Daten).': ['The relay for this room can’t be reached from your network. Check your connection or switch networks (Wi-Fi or mobile data).', 'Le relais de cette salle est injoignable depuis ton réseau. Vérifie ta connexion ou change de réseau (Wi-Fi ou données mobiles).'],
+  'Der Raumcode hat 5 Buchstaben.': ['The room code has 5 letters.', 'Le code de salle compte 5 lettres.'],
+  'Raum nicht gefunden. Stimmt der Code, und ist der Raum noch offen?': ['Room not found. Is the code right and is the room still open?', 'Salle introuvable. Le code est-il correct et la salle encore ouverte ?'],
+  'Raum nicht gefunden. Vielleicht ist die Partie schon vorbei.': ['Room not found. Maybe the game is already over.', 'Salle introuvable. La partie est peut-être déjà terminée.'],
+  'Beitritt abgelehnt': ['Join refused', 'Accès refusé'],
+  'Du bist nicht mehr in diesem Raum.': ['You’re no longer in this room.', 'Tu n’es plus dans cette salle.'],
+  'Keine Antwort vom Raum. Prüfe deine Verbindung.': ['No answer from the room. Check your connection.', 'Pas de réponse de la salle. Vérifie ta connexion.'],
+  'Verbindung unterbrochen. Verbinde neu …': ['Connection lost. Reconnecting …', 'Connexion perdue. Reconnexion …'],
+  'Gast': ['Guest', 'Invité'],
+  'Abbrechen': ['Cancel', 'Annuler'],
+  'Teilen geht hier leider nicht': ['Sharing isn’t possible here', 'Partage impossible ici'],
+  'Verbunden über {0}.': ['Connected via {0}.', 'Connecté via {0}.'],
+};
+
+return module.exports;})(__req);
+__m["lang"]=(function(require){var module={exports:{}};var exports=module.exports;
+'use strict';
+/* Gipfelsturm: deutsch → [Englisch, Französisch]. {0}, {1} … sind wechselnde Teile. */
+module.exports = Object.assign({}, require('./lang-common.js'), {
+  'Ablegespiel in zehn Etappen bis zum Gipfel: allein gegen Computergegner oder mit Freunden, jeder am eigenen Handy.': ['Card game in ten stages up to the summit: solo against computer opponents or with friends, each on their own phone.', 'Jeu de cartes en dix étapes jusqu’au sommet : seul contre l’ordinateur ou entre amis, chacun sur son téléphone.'],
+  'Zehn Etappen bis zum Gipfel. Sammle Zwillinge, Folgen und Farben, leg deine Etappe aus und werde alle Karten los. Wer zuerst oben steht, gewinnt.': ['Ten stages to the summit. Collect pairs, runs and colours, lay down your stage and get rid of all your cards. First to the top wins.', 'Dix étapes jusqu’au sommet. Réunis paires, suites et couleurs, pose ton étape et débarrasse-toi de tes cartes. Le premier en haut gagne.'],
+  'Allein gegen den Computer': ['Solo against the computer', 'Seul contre l’ordinateur'],
+  'Mit Freunden spielen': ['Play with friends', 'Jouer entre amis'],
+  'Regeln und Etappen': ['Rules and stages', 'Règles et étapes'],
+  'Regeln und Karten': ['Rules and cards', 'Règles et cartes'],
+  'Allein spielen': ['Play solo', 'Jouer seul'],
+  'Spieler am Tisch': ['Players at the table', 'Joueurs à la table'],
+  'Stärke der Computergegner': ['Computer strength', 'Niveau de l’ordinateur'],
+  'Partie starten': ['Start game', 'Lancer la partie'],
+  'Mit Freunden': ['With friends', 'Entre amis'],
+  'Ziel': ['Goal', 'But'],
+  'Jeder steigt Etappe für Etappe zum Gipfel. Wer als Erstes alle zehn Etappen geschafft hat, gewinnt. Schaffen mehrere in derselben Runde ihre letzte Etappe, gewinnt, wer weniger Punkte gesammelt hat.': ['Everyone climbs stage by stage to the summit. First to complete all ten stages wins. If several finish their last stage in the same round, whoever has fewer points wins.', 'Chacun grimpe étape par étape jusqu’au sommet. Le premier à réussir les dix étapes gagne. Si plusieurs finissent leur dernière étape dans la même manche, celui qui a le moins de points gagne.'],
+  'Karten': ['Cards', 'Cartes'],
+  '96 Zahlenkarten von 1 bis 12 in vier Farben, jede zweimal, dazu 8 Joker und 4 Aussetzen. Jede Farbe hat ein eigenes Zeichen.': ['96 number cards from 1 to 12 in four colours, each twice, plus 8 wilds and 4 skips. Each colour has its own symbol.', '96 cartes numérotées de 1 à 12 en quatre couleurs, chacune en double, plus 8 jokers et 4 passes. Chaque couleur a son propre symbole.'],
+  'Dein Zug': ['Your turn', 'Ton tour'],
+  'Zieh eine Karte vom Stapel oder nimm die oberste Karte der Ablage. Ein Aussetzen darf man nicht aufnehmen.': ['Draw a card from the deck or take the top card of the discard pile. A skip can’t be picked up.', 'Pioche une carte ou prends la carte du dessus de la défausse. Une passe ne se ramasse pas.'],
+  'Hast du alles für deine Etappe beisammen, legst du sie auf einmal aus. Pro Runde schaffst du höchstens eine Etappe.': ['Once you have everything for your stage, lay it down all at once. You can complete at most one stage per round.', 'Quand tu as tout pour ton étape, tu la poses d’un coup. Au plus une étape par manche.'],
+  'Liegt deine Etappe, darfst du passende Karten anlegen, bei dir und bei allen anderen.': ['Once your stage is down, you may add matching cards to yours and everyone else’s.', 'Une fois ton étape posée, tu peux ajouter des cartes qui conviennent, chez toi et chez tous les autres.'],
+  'Zum Schluss wirfst du eine Karte ab.': ['Finally, discard one card.', 'Pour finir, défausse une carte.'],
+  'Die Etappen': ['The stages', 'Les étapes'],
+  'Was die Begriffe bedeuten': ['What the terms mean', 'Ce que signifient les termes'],
+  'Zwilling, Drilling, Vierling, Fünfling:': ['Pair, triple, quad, quint:', 'Paire, brelan, carré, quintuple :'],
+  '2, 3, 4 oder 5 Karten mit derselben Zahl, Farbe egal.': ['2, 3, 4 or 5 cards with the same number, any colour.', '2, 3, 4 ou 5 cartes du même chiffre, couleur indifférente.'],
+  'Folge:': ['Run:', 'Suite :'],
+  'Zahlen direkt hintereinander, etwa 4 5 6 7, Farbe egal.': ['Consecutive numbers, e.g. 4 5 6 7, any colour.', 'Chiffres qui se suivent, par ex. 4 5 6 7, couleur indifférente.'],
+  'Zickzack:': ['Zigzag:', 'Zigzag :'],
+  'Zahlen im Abstand zwei, etwa 3 5 7 9 11.': ['Numbers two apart, e.g. 3 5 7 9 11.', 'Chiffres espacés de deux, par ex. 3 5 7 9 11.'],
+  'Farbfolge:': ['Colour run:', 'Suite couleur :'],
+  'eine Folge, bei der alle Karten dieselbe Farbe haben.': ['a run where all cards have the same colour.', 'une suite dont toutes les cartes ont la même couleur.'],
+  'Einer Farbe:': ['One colour:', 'D’une couleur :'],
+  'beliebige Zahlen, aber alle in einer Farbe.': ['any numbers, but all in one colour.', 'chiffres au choix, mais tous d’une couleur.'],
+  'Gerade oder ungerade:': ['Even or odd:', 'Pair ou impair :'],
+  'lauter gerade Zahlen oder lauter ungerade.': ['all even numbers or all odd.', 'que des chiffres pairs ou que des impairs.'],
+  'Folgen enden bei 1 und 12. Angelegt wird an Folgen nur an den Enden, an alle anderen Gruppen jede Karte, die dazupasst.': ['Runs end at 1 and 12. Runs can only be extended at the ends; any matching card can be added to other groups.', 'Les suites s’arrêtent à 1 et 12. On ne complète une suite qu’aux extrémités ; aux autres groupes, toute carte qui convient.'],
+  'Joker und Aussetzen': ['Wilds and skips', 'Jokers et passes'],
+  'Ein Joker ersetzt jede Zahl und jede Farbe. Eine Etappe braucht aber mindestens eine Zahlenkarte.': ['A wild replaces any number and any colour. But a stage needs at least one number card.', 'Un joker remplace n’importe quel chiffre et couleur. Mais une étape a besoin d’au moins une carte numérotée.'],
+  'Wer ein Aussetzen abwirft, sucht sich jemanden aus, der seinen nächsten Zug verliert. Wer gerade ausgesetzt hat, kann erst nach einem eigenen Zug wieder getroffen werden. Liegt zu Beginn einer Runde ein Aussetzen offen, setzt der erste Spieler aus.': ['Whoever discards a skip picks someone who loses their next turn. Whoever just skipped can only be hit again after their own turn. If a skip is face up at the start of a round, the first player skips.', 'Qui défausse une passe choisit quelqu’un qui perd son prochain tour. Celui qui vient de passer ne peut être visé qu’après avoir rejoué. Si une passe est retournée en début de manche, le premier joueur passe.'],
+  'Rundenende und Punkte': ['End of round and points', 'Fin de manche et points'],
+  'Wer keine Karten mehr hat, beendet die Runde. Wer seine Etappe ausgelegt hat, steigt auf, alle anderen versuchen dieselbe Etappe noch einmal. Für Karten auf der Hand gibt es Punkte: 1 bis 9 je 5, 10 bis 12 je 10, Aussetzen 15, Joker 25. Weniger ist besser.': ['Whoever runs out of cards ends the round. Whoever laid down their stage moves up, everyone else tries the same stage again. Cards left in hand score points: 1 to 9 are 5 each, 10 to 12 are 10, skips 15, wilds 25. Lower is better.', 'Celui qui n’a plus de cartes termine la manche. Ceux qui ont posé leur étape montent, les autres retentent la même. Les cartes en main comptent : 1 à 9 valent 5, 10 à 12 valent 10, passe 15, joker 25. Moins, c’est mieux.'],
+  'Bei Punktgleichstand am Gipfel spielen nur die Gleichauf­liegenden die letzte Etappe noch einmal. Wer dann zuerst alle Karten los ist, gewinnt.': ['On a points tie at the summit, only the tied players replay the last stage. Whoever then gets rid of all cards first wins.', 'En cas d’égalité au sommet, seuls les ex æquo rejouent la dernière étape. Le premier à se débarrasser de ses cartes gagne.'],
+  'Kurze Partie: nur die Etappen 2, 4, 6, 8 und 10.': ['Short game: only stages 2, 4, 6, 8 and 10.', 'Partie courte : seulement les étapes 2, 4, 6, 8 et 10.'],
+  'Gipfelsturm ist ein privates Projekt ohne Werbung und ohne Nutzerprofile. Die Grundidee folgt bekannten Ablegespielen, Etappen, Namen, Texte und Karten sind eigenständig. Gezählt wird nur, wie viele Partien mit Freunden gespielt werden, ohne Namen. Schrift: Signika, SIL Open Font License. QR-Code: qrcode-generator von Kazuhiko Arase, MIT-Lizenz.': ['Gipfelsturm is a private project without ads or user profiles. The basic idea follows well-known rummy-style games; stages, names, texts and cards are original. The only thing counted is how many games are played with friends, without names. Font: Signika, SIL Open Font License. QR code: qrcode-generator by Kazuhiko Arase, MIT licence.', 'Gipfelsturm est un projet privé sans publicité ni profils. L’idée suit des jeux de pose connus ; étapes, noms, textes et cartes sont originaux. On compte seulement le nombre de parties entre amis, sans noms. Police : Signika, SIL Open Font License. QR code : qrcode-generator de Kazuhiko Arase, licence MIT.'],
+  'Autsch': ['Ouch', 'Aïe'],
+  'Danke': ['Thanks', 'Merci'],
+  'Wanderer': ['Hiker', 'Randonneur'],
+  'Spielt locker, übersieht mal eine Karte und lässt dir Chancen.': ['Plays casually, sometimes misses a card and gives you chances.', 'Joue décontracté, rate parfois une carte et te laisse des chances.'],
+  'Bergführer': ['Mountain guide', 'Guide de montagne'],
+  'Zählt mit, nimmt gezielt von der Ablage und bremst den Führenden mit Aussetzen.': ['Counts cards, takes from the discard pile on purpose and slows the leader with skips.', 'Compte les cartes, prend dans la défausse à bon escient et freine le meneur avec des passes.'],
+  '{0} übernimmt den Platz von {1}.': ['{0} takes over {1}’s seat.', '{0} prend la place de {1}.'],
+  'Das Handy, das die Partie leitet, antwortet nicht. Gleich übernimmt ein anderes.': ['The phone running the game isn’t responding. Another one will take over shortly.', 'Le téléphone qui gère la partie ne répond pas. Un autre va prendre le relais.'],
+  'Zurück in Raum {0}': ['Back to room {0}', 'Retour à la salle {0}'],
+  'Zurück in Raum {0} …': ['Back to room {0} …', 'Retour à la salle {0} …'],
+  'Du und ein Computergegner.': ['You and one computer opponent.', 'Toi et un adversaire ordinateur.'],
+  'Du und {0} Computergegner.': ['You and {0} computer opponents.', 'Toi et {0} adversaires ordinateur.'],
+  'Kurze Partie': ['Short game', 'Partie courte'],
+  'Nur die fünf geraden Etappen (2, 4, 6, 8, 10). Dauert etwa halb so lang.': ['Only the five even stages (2, 4, 6, 8, 10). Takes about half as long.', 'Seulement les cinq étapes paires (2, 4, 6, 8, 10). Dure environ deux fois moins.'],
+  'Dein Name': ['Your name', 'Ton nom'],
+  '{0} Plätze': ['{0} seats', '{0} places'],
+  'kurz': ['short', 'courte'],
+  'Runde {0}': ['Round {0}', 'Manche {0}'],
+  'Beitreten': ['Join', 'Rejoindre'],
+  'Voll, startet gleich': ['Full, starting soon', 'Complète, ça commence'],
+  'Partie vorbei': ['Game over', 'Partie terminée'],
+  'Partie läuft': ['Game in progress', 'Partie en cours'],
+  'Platz übernehmen': ['Take a seat', 'Prendre une place'],
+  'frei': ['free', 'libre'],
+  'Tisch von {0}, ein Platz frei. Beitreten': ['{0}’s table, one seat free. Join', 'Table de {0}, une place libre. Rejoindre'],
+  'Tisch von {0}, {1} Plätze frei. Beitreten': ['{0}’s table, {1} seats free. Join', 'Table de {0}, {1} places libres. Rejoindre'],
+  'Laufende Partie. Ein Platz zu übernehmen': ['Game in progress. One seat to take over', 'Partie en cours. Une place à reprendre'],
+  'Laufende Partie. {0} Plätze zu übernehmen': ['Game in progress. {0} seats to take over', 'Partie en cours. {0} places à reprendre'],
+  'Tisch von {0}. {1}': ['{0}’s table. {1}', 'Table de {0}. {1}'],
+  'In dieser Vorschau gibt es keinen Mehrspieler. Er läuft in der Version, die du selbst hochlädst.': ['There’s no multiplayer in this preview. It runs in the version you upload yourself.', 'Pas de multijoueur dans cet aperçu. Il fonctionne dans la version que tu mets en ligne.'],
+  'Gib zuerst deinen Namen ein.': ['Enter your name first.', 'Saisis d’abord ton nom.'],
+  'Neuen Tisch eröffnen': ['Open a new table', 'Ouvrir une nouvelle table'],
+  'Link und QR-Code für deine Freunde': ['Link and QR code for your friends', 'Lien et QR code pour tes amis'],
+  'Suche offene Tische …': ['Looking for open tables …', 'Recherche de tables ouvertes …'],
+  'Gerade spielt sonst niemand. Eröffne einen Tisch, dann sehen ihn alle hier.': ['Nobody else is playing right now. Open a table and everyone will see it here.', 'Personne d’autre ne joue en ce moment. Ouvre une table et tout le monde la verra ici.'],
+  'Mit Raumcode beitreten': ['Join with a room code', 'Rejoindre avec un code'],
+  '{0} Partie mit Freunden': ['{0} game with friends', '{0} partie entre amis'],
+  '{0} Partien mit Freunden': ['{0} games with friends', '{0} parties entre amis'],
+  '{0} Gerät war dabei': ['{0} device took part', '{0} appareil a participé'],
+  '{0} Geräte waren dabei': ['{0} devices took part', '{0} appareils ont participé'],
+  'Bisher': ['So far', 'Jusqu’ici'],
+  'Einladung': ['Invitation', 'Invitation'],
+  'Du bist an Tisch {0} eingeladen. Wie sollen dich die anderen sehen?': ['You’re invited to table {0}. How should the others see you?', 'Tu es invité à la table {0}. Comment les autres doivent-ils te voir ?'],
+  'Mitspielen': ['Join in', 'Jouer'],
+  'Raum wird eröffnet …': ['Opening room …', 'Ouverture de la salle …'],
+  'Der Raum konnte nicht eröffnet werden.': ['The room couldn’t be opened.', 'Impossible d’ouvrir la salle.'],
+  'Du setzt dich …': ['Taking your seat …', 'Tu t’installes …'],
+  'Verbinde mit Raum {0} …': ['Connecting to room {0} …', 'Connexion à la salle {0} …'],
+  'Beitritt nicht möglich.': ['Can’t join.', 'Impossible de rejoindre.'],
+  'Die Partie läuft schon. Setz dich auf einen dieser Plätze und spiel mit seinen Karten, seiner Etappe und seinen Punkten weiter.': ['The game is already running. Take one of these seats and continue with its cards, stage and points.', 'La partie a déjà commencé. Prends une de ces places et continue avec ses cartes, son étape et ses points.'],
+  'Etappe {0}': ['Stage {0}', 'Étape {0}'],
+  'Computer': ['Computer', 'Ordinateur'],
+  '(Computer)': ['(computer)', '(ordinateur)'],
+  '{0} (Computer)': ['{0} (computer)', '{0} (ordinateur)'],
+  'hat den Tisch verlassen': ['left the table', 'a quitté la table'],
+  '{0}, {1} Punkte, {2} Karten': ['{0}, {1} points, {2} cards', '{0}, {1} points, {2} cartes'],
+  'Platz von {0} übernehmen, Etappe {1} von {2}': ['Take over {0}’s seat, stage {1} of {2}', 'Prendre la place de {0}, étape {1} sur {2}'],
+  'Zurück zu den Tischen': ['Back to the tables', 'Retour aux tables'],
+  'Der Raum ist nicht mehr erreichbar.': ['The room can no longer be reached.', 'La salle n’est plus joignable.'],
+  'Warteraum': ['Lobby', 'Salle d’attente'],
+  'Raumcode': ['Room code', 'Code de la salle'],
+  'Mit der Kamera scannen oder Raumcode {0} eingeben.': ['Scan with the camera or enter room code {0}.', 'Scanne avec l’appareil photo ou saisis le code {0}.'],
+  'Link an Freunde schicken': ['Send link to friends', 'Envoyer le lien aux amis'],
+  'hat eröffnet': ['opened it', 'a ouvert'],
+  'du': ['you', 'toi'],
+  'nicht verbunden': ['not connected', 'déconnecté'],
+  'Am Tisch: {0} Plätze': ['At the table: {0} seats', 'À la table : {0} places'],
+  'Plätze am Tisch': ['Seats at the table', 'Places à la table'],
+  'Freie Plätze übernimmt der Computer.': ['The computer takes the free seats.', 'L’ordinateur prend les places libres.'],
+  'Nur die geraden Etappen 2, 4, 6, 8 und 10.': ['Only the even stages 2, 4, 6, 8 and 10.', 'Seulement les étapes paires 2, 4, 6, 8 et 10.'],
+  'Offener Tisch': ['Open table', 'Table ouverte'],
+  'Alle sehen ihn unter „Mit Freunden“ und können sich setzen. Aus: nur mit Link, QR-Code oder Raumcode.': ['Everyone sees it under “With friends” and can sit down. Off: only via link, QR code or room code.', 'Tout le monde la voit dans « Entre amis » et peut s’asseoir. Désactivé : seulement par lien, QR code ou code.'],
+  'Legt jemand sein Handy weg, läuft die Partie auf den anderen weiter.': ['If someone puts their phone away, the game keeps running on the others.', 'Si quelqu’un pose son téléphone, la partie continue sur les autres.'],
+  'der Eröffner': ['the host', 'l’hôte'],
+  'Warte, bis {0} die Partie startet.': ['Wait until {0} starts the game.', 'Attends que {0} lance la partie.'],
+  'kurze Partie': ['short game', 'partie courte'],
+  'privater Tisch': ['private table', 'table privée'],
+  'Du stehst auf dem Gipfel!': ['You’re on the summit!', 'Tu es au sommet !'],
+  '{0} gewinnt': ['{0} wins', '{0} gagne'],
+  'Runde {0} vorbei': ['Round {0} over', 'Manche {0} terminée'],
+  'Zieh eine Karte': ['Draw a card', 'Pioche une carte'],
+  'Anlegen oder abwerfen': ['Add on or discard', 'Ajoute ou défausse'],
+  'Auslegen oder abwerfen': ['Lay down or discard', 'Pose ou défausse'],
+  '{0} ist dran': ['{0}’s turn', 'Au tour de {0}'],
+  'Stechen um den Gipfel': ['Tiebreak for the summit', 'Départage pour le sommet'],
+  'Etappe {0}: {1}': ['Stage {0}: {1}', 'Étape {0} : {1}'],
+  '{0}: {1} Karten, Etappe {2}, {3} Punkte': ['{0}: {1} cards, stage {2}, {3} points', '{0} : {1} cartes, étape {2}, {3} points'],
+  'Was heißt das?': ['What does that mean?', 'Qu’est-ce que ça veut dire ?'],
+  'schaut beim Stechen zu': ['watching the tiebreak', 'regarde le départage'],
+  'Ziehen': ['Draw', 'Piocher'],
+  'Vom Stapel ziehen': ['Draw from the deck', 'Piocher'],
+  'Stapel, noch {0} Karten': ['Deck, {0} cards left', 'Pioche, encore {0} cartes'],
+  'Nehmen': ['Take', 'Prendre'],
+  'Ablage': ['Discard pile', 'Défausse'],
+  '{0} aufnehmen': ['Take {0}', 'Prendre {0}'],
+  'Ablage, {0} aufnehmen': ['Discard pile, take {0}', 'Défausse, prendre {0}'],
+  'Ablage leer': ['Discard pile empty', 'Défausse vide'],
+  /* Spielverlauf */
+  'Stechen: {0} spielen die letzte Etappe noch einmal.': ['Tiebreak: {0} replay the last stage.', 'Départage : {0} rejouent la dernière étape.'],
+  'Runde {0} beginnt.': ['Round {0} begins.', 'La manche {0} commence.'],
+  'Du nimmst {0} von der Ablage.': ['You take {0} from the discard pile.', 'Tu prends {0} dans la défausse.'],
+  '{0} nimmt {1} von der Ablage.': ['{0} takes {1} from the discard pile.', '{0} prend {1} dans la défausse.'],
+  'Du ziehst vom Stapel.': ['You draw from the deck.', 'Tu pioches.'],
+  '{0} zieht vom Stapel.': ['{0} draws from the deck.', '{0} pioche.'],
+  'Du legst Etappe {0} aus: {1}.': ['You lay down stage {0}: {1}.', 'Tu poses l’étape {0} : {1}.'],
+  '{0} legt Etappe {1} aus: {2}.': ['{0} lays down stage {1}: {2}.', '{0} pose l’étape {1} : {2}.'],
+  'Du legst {0} bei dir an.': ['You add {0} to your own.', 'Tu ajoutes {0} chez toi.'],
+  '{0} legt {1} bei sich an.': ['{0} adds {1} to their own.', '{0} ajoute {1} chez soi.'],
+  'Du legst {0} bei {1} an.': ['You add {0} to {1}’s.', 'Tu ajoutes {0} chez {1}.'],
+  '{0} legt {1} bei {2} an.': ['{0} adds {1} to {2}’s.', '{0} ajoute {1} chez {2}.'],
+  '{0} legt {1} bei dir an.': ['{0} adds {1} to yours.', '{0} ajoute {1} chez toi.'],
+  'Du lässt {0} aussetzen.': ['You make {0} skip.', 'Tu fais passer son tour à {0}.'],
+  '{0} lässt dich aussetzen.': ['{0} makes you skip.', '{0} te fait passer ton tour.'],
+  '{0} lässt {1} aussetzen.': ['{0} makes {1} skip.', '{0} fait passer son tour à {1}.'],
+  'Du wirfst ein Aussetzen ab, das niemanden trifft.': ['You discard a skip that hits nobody.', 'Tu défausses une passe qui ne touche personne.'],
+  '{0} wirft ein Aussetzen ab, das niemanden trifft.': ['{0} discards a skip that hits nobody.', '{0} défausse une passe qui ne touche personne.'],
+  'Du wirfst {0} ab.': ['You discard {0}.', 'Tu défausses {0}.'],
+  '{0} wirft {1} ab.': ['{0} discards {1}.', '{0} défausse {1}.'],
+  'Du setzt aus.': ['You skip.', 'Tu passes ton tour.'],
+  '{0} setzt aus.': ['{0} skips.', '{0} passe son tour.'],
+  'Der Stapel ist leer: Die Ablage wird neu gemischt.': ['The deck is empty: the discard pile is reshuffled.', 'La pioche est vide : la défausse est remélangée.'],
+  'Du bist alle Karten los. Runde vorbei.': ['You’re out of cards. Round over.', 'Tu n’as plus de cartes. Manche terminée.'],
+  '{0} ist alle Karten los. Runde vorbei.': ['{0} is out of cards. Round over.', '{0} n’a plus de cartes. Manche terminée.'],
+  'Du stehst auf dem Gipfel.': ['You’re on the summit.', 'Tu es au sommet.'],
+  '{0} steht auf dem Gipfel.': ['{0} is on the summit.', '{0} est au sommet.'],
+  'Etappe auslegen': ['Lay down stage', 'Poser l’étape'],
+  'Anlegen': ['Add on', 'Ajouter'],
+  'Aussetzen spielen': ['Play skip', 'Jouer la passe'],
+  'Abwerfen': ['Discard', 'Défausser'],
+  'Karte antippen: anlegen oder abwerfen': ['Tap a card: add on or discard', 'Touche une carte : ajouter ou défausser'],
+  'Zieh vom Stapel oder nimm die Ablage': ['Draw from the deck or take the discard', 'Pioche ou prends la défausse'],
+  'nach Farben': ['by colour', 'par couleur'],
+  'nach Zahlen': ['by number', 'par chiffre'],
+  'Sortiert nach Zahlen': ['Sorted by number', 'Trié par chiffre'],
+  'Sortiert nach Farben': ['Sorted by colour', 'Trié par couleur'],
+  'Wo soll {0} hin?': ['Where should {0} go?', 'Où mettre {0} ?'],
+  'Bei dir: {0}': ['Yours: {0}', 'Chez toi : {0}'],
+  'Bei {0}: {1}': ['{0}’s: {1}', 'Chez {0} : {1}'],
+  '{0}, gerade gezogen': ['{0}, just drawn', '{0}, vient d’être piochée'],
+  'Keine Karten mehr auf der Hand.': ['No cards left in hand.', 'Plus de cartes en main.'],
+  'Einen Moment …': ['One moment …', 'Un instant …'],
+  'Warte, bis du dran bist.': ['Wait until it’s your turn.', 'Attends ton tour.'],
+  'Zieh zuerst eine Karte: vom Stapel oder von der Ablage.': ['Draw a card first: from the deck or the discard pile.', 'Pioche d’abord une carte : dans la pioche ou la défausse.'],
+  'Gerade kann niemand aussetzen: Wer schon ausgesetzt hat, ist erst nach einem eigenen Zug wieder dran. Du kannst die Karte trotzdem abwerfen.': ['Nobody can be skipped right now: whoever already skipped can only be hit after their own turn. You can still discard the card.', 'Personne ne peut passer son tour : celui qui a déjà passé ne peut être visé qu’après avoir rejoué. Tu peux quand même défausser la carte.'],
+  'Wen lässt du die nächste Runde aussetzen?': ['Who should skip their next turn?', 'Qui doit passer son prochain tour ?'],
+  '{0}, liegt schon aus': ['{0}, already laid down', '{0}, déjà posée'],
+  'Aussetzen': ['Skip', 'Passe'],
+  'Die Folge geht von {0} bis {1}. Wo soll der Joker hin?': ['The run goes from {0} to {1}. Where should the wild go?', 'La suite va de {0} à {1}. Où mettre le joker ?'],
+  'Unten, als {0}': ['Bottom, as {0}', 'En bas, comme {0}'],
+  'Oben, als {0}': ['Top, as {0}', 'En haut, comme {0}'],
+  'Joker anlegen': ['Add wild', 'Ajouter le joker'],
+  'Damit ist deine Etappe noch nicht komplett.': ['That doesn’t complete your stage yet.', 'Ton étape n’est pas encore complète.'],
+  'Etappe {0}, {1}: {2}. So würdest du auslegen:': ['Stage {0}, {1}: {2}. This is how you would lay down:', 'Étape {0}, {1} : {2}. Voici comment tu poserais :'],
+  'Danach kannst du noch eine Karte anlegen.': ['After that you can add one more card.', 'Ensuite tu peux encore ajouter une carte.'],
+  'Danach kannst du noch {0} Karten anlegen.': ['After that you can add {0} more cards.', 'Ensuite tu peux encore ajouter {0} cartes.'],
+  'Auslegen': ['Lay down', 'Poser'],
+  'Etappe liegt! Jetzt darfst du anlegen: Karte antippen, dann die Auslage.': ['Stage down! Now you can add on: tap a card, then the group.', 'Étape posée ! Tu peux ajouter : touche une carte, puis le groupe.'],
+  'Andere Auswahl ({0} von {1})': ['Other choice ({0} of {1})', 'Autre choix ({0} sur {1})'],
+  'Deine Auslage: {0}.': ['Your group: {0}.', 'Ton groupe : {0}.'],
+  '{0}s Auslage: {1}.': ['{0}’s group: {1}.', 'Groupe de {0} : {1}.'],
+  'Hier passt': ['What fits here', 'Ce qui va ici'],
+  'jede {0}, egal in welcher Farbe, und jeder Joker.': ['any {0}, whatever the colour, and any wild.', 'tout {0}, quelle que soit la couleur, et tout joker.'],
+  'jede Karte in {0}, egal welche Zahl, und jeder Joker.': ['any card in {0}, whatever the number, and any wild.', 'toute carte {0}, quel que soit le chiffre, et tout joker.'],
+  'jede gerade Zahl in jeder Farbe, und jeder Joker.': ['any even number in any colour, and any wild.', 'tout chiffre pair de toute couleur, et tout joker.'],
+  'jede ungerade Zahl in jeder Farbe, und jeder Joker.': ['any odd number in any colour, and any wild.', 'tout chiffre impair de toute couleur, et tout joker.'],
+  'nichts mehr: Die Folge reicht von Rand zu Rand.': ['nothing more: the run goes from end to end.', 'plus rien : la suite va d’un bout à l’autre.'],
+  'die {0} oder die {1}, Farbe egal, und jeder Joker. Angelegt wird nur an den Enden.': ['the {0} or the {1}, any colour, and any wild. Only added at the ends.', 'le {0} ou le {1}, couleur indifférente, et tout joker. Seulement aux extrémités.'],
+  'die {0}, Farbe egal, und jeder Joker. Angelegt wird nur an den Enden.': ['the {0}, any colour, and any wild. Only added at the ends.', 'le {0}, couleur indifférente, et tout joker. Seulement aux extrémités.'],
+  'die {0} oder die {1}, Farbe egal, und jeder Joker. Angelegt wird nur an den Enden, im Abstand zwei.': ['the {0} or the {1}, any colour, and any wild. Only added at the ends, two apart.', 'le {0} ou le {1}, couleur indifférente, et tout joker. Seulement aux extrémités, avec un écart de deux.'],
+  'die {0}, Farbe egal, und jeder Joker. Angelegt wird nur an den Enden, im Abstand zwei.': ['the {0}, any colour, and any wild. Only added at the ends, two apart.', 'le {0}, couleur indifférente, et tout joker. Seulement aux extrémités, avec un écart de deux.'],
+  'die {0} oder die {1} in {2}, und jeder Joker. Angelegt wird nur an den Enden.': ['the {0} or the {1} in {2}, and any wild. Only added at the ends.', 'le {0} ou le {1} en {2}, et tout joker. Seulement aux extrémités.'],
+  'die {0} in {1}, und jeder Joker. Angelegt wird nur an den Enden.': ['the {0} in {1}, and any wild. Only added at the ends.', 'le {0} en {1}, et tout joker. Seulement aux extrémités.'],
+  '{0} hier anlegen': ['Add {0} here', 'Ajouter {0} ici'],
+  '{0} passt hier nicht.': ['{0} doesn’t fit here.', '{0} ne va pas ici.'],
+  'So legst du an: in deinem Zug erst die Karte antippen, dann die Auslage.': ['How to add on: on your turn, tap the card first, then the group.', 'Pour ajouter : pendant ton tour, touche d’abord la carte, puis le groupe.'],
+  'Anlegen darfst du, sobald deine eigene Etappe ausliegt, auch bei den anderen.': ['You can add on once your own stage is down, to the others’ too.', 'Tu peux ajouter dès que ta propre étape est posée, chez les autres aussi.'],
+  'Auslage': ['Group', 'Groupe'],
+  '{0} Karten mit derselben Zahl, die Farbe ist egal.': ['{0} cards with the same number, any colour.', '{0} cartes du même chiffre, couleur indifférente.'],
+  '{0} Zahlen direkt hintereinander, die Farbe ist egal.': ['{0} consecutive numbers, any colour.', '{0} chiffres qui se suivent, couleur indifférente.'],
+  '{0} Zahlen im Abstand zwei, also jede zweite Zahl. Die Farbe ist egal. Auch mit geraden Zahlen, etwa 2 4 6 …': ['{0} numbers two apart, i.e. every other number. Any colour. Even numbers work too, e.g. 2 4 6 …', '{0} chiffres espacés de deux, donc un sur deux. Couleur indifférente. Marche aussi avec des pairs, par ex. 2 4 6 …'],
+  '{0} Zahlen direkt hintereinander, alle in derselben Farbe.': ['{0} consecutive numbers, all in the same colour.', '{0} chiffres qui se suivent, tous de la même couleur.'],
+  '{0} Karten mit lauter geraden Zahlen (2, 4, 6 …) oder lauter ungeraden (1, 3, 5 …). Die Farbe ist egal, Zahlen dürfen sich wiederholen.': ['{0} cards with all even numbers (2, 4, 6 …) or all odd ones (1, 3, 5 …). Any colour, numbers may repeat.', '{0} cartes que des pairs (2, 4, 6 …) ou que des impairs (1, 3, 5 …). Couleur indifférente, les chiffres peuvent se répéter.'],
+  '{0} Karten in derselben Farbe, die Zahlen sind egal.': ['{0} cards in the same colour, any numbers.', '{0} cartes de la même couleur, chiffres au choix.'],
+  'Deine Etappe {0} von {1}: {2}.': ['Your stage {0} of {1}: {2}.', 'Ton étape {0} sur {1} : {2}.'],
+  '{0}s Etappe {1} von {2}: {3}.': ['{0}’s stage {1} of {2}: {3}.', 'Étape {1} sur {2} de {0} : {3}.'],
+  'Beispiel': ['Example', 'Exemple'],
+  'Joker ersetzen jede Karte, aber eine Etappe braucht mindestens eine Zahlenkarte. Ausgelegt wird die ganze Etappe auf einmal. Danach darfst du anlegen, bei dir und bei allen anderen.': ['Wilds replace any card, but a stage needs at least one number card. The whole stage is laid down at once. After that you may add on, to yours and everyone else’s.', 'Les jokers remplacent n’importe quelle carte, mais une étape a besoin d’au moins une carte numérotée. L’étape se pose d’un coup. Ensuite tu peux ajouter, chez toi et chez les autres.'],
+  'Du bist auf Etappe {0} von {1}, {2}: {3}.': ['You’re on stage {0} of {1}, {2}: {3}.', 'Tu es à l’étape {0} sur {1}, {2} : {3}.'],
+  '{0} ist auf Etappe {1} von {2}, {3}: {4}.': ['{0} is on stage {1} of {2}, {3}: {4}.', '{0} est à l’étape {1} sur {2}, {3} : {4}.'],
+  'Karten auf der Hand': ['Cards in hand', 'Cartes en main'],
+  'Punkte bisher': ['Points so far', 'Points jusqu’ici'],
+  'Etappe ausgelegt': ['Stage laid down', 'Étape posée'],
+  'Computergegner, Stärke {0}.': ['Computer opponent, strength {0}.', 'Adversaire ordinateur, niveau {0}.'],
+  '{0} geschafft': ['{0} done', '{0} réussie'],
+  '{0} wiederholen': ['repeat {0}', '{0} à refaire'],
+  'Alle Karten los, {0}': ['Out of cards, {0}', 'Plus de cartes, {0}'],
+  'Eine Runde endet, sobald jemand keine Karten mehr hat. Wer seine Etappe ausgelegt hat, steigt auf, alle anderen versuchen sie noch einmal. Punkte gibt es für die Karten, die noch auf der Hand sind.': ['A round ends as soon as someone has no cards left. Whoever laid down their stage moves up, everyone else tries it again. Cards still in hand score points.', 'Une manche finit dès que quelqu’un n’a plus de cartes. Ceux qui ont posé leur étape montent, les autres la retentent. Les cartes restées en main comptent des points.'],
+  'Gleichstand am Gipfel: {0} haben gleich viele Punkte. Sie spielen die letzte Etappe noch einmal, wer zuerst fertig ist, gewinnt.': ['Tie at the summit: {0} have the same points. They replay the last stage; whoever finishes first wins.', 'Égalité au sommet : {0} ont autant de points. Ils rejouent la dernière étape, le premier à finir gagne.'],
+  'diese Runde': ['this round', 'cette manche'],
+  'gesamt': ['total', 'total'],
+  'Warte auf die anderen …': ['Waiting for the others …', 'En attente des autres …'],
+  'Weiter zur nächsten Runde': ['On to the next round', 'Manche suivante'],
+  'Noch nicht bereit: {0}. Nach 30 Sekunden geht es von selbst weiter.': ['Not ready yet: {0}. It continues by itself after 30 seconds.', 'Pas encore prêt : {0}. Ça continue tout seul après 30 secondes.'],
+  'Du hast das Stechen gewonnen und stehst auf dem Gipfel.': ['You won the tiebreak and stand on the summit.', 'Tu as gagné le départage et tu es au sommet.'],
+  '{0} gewinnt das Stechen und steht auf dem Gipfel.': ['{0} wins the tiebreak and stands on the summit.', '{0} gagne le départage et se tient au sommet.'],
+  'Alle {0} Etappen geschafft: Du stehst auf dem Gipfel!': ['All {0} stages done: you’re on the summit!', 'Les {0} étapes réussies : tu es au sommet !'],
+  '{0} hat alle {1} Etappen geschafft.': ['{0} completed all {1} stages.', '{0} a réussi les {1} étapes.'],
+  'Das war Partie Nr. {0} mit Freunden, über alle Tische gezählt.': ['That was game no. {0} with friends, counted across all tables.', 'C’était la partie n° {0} entre amis, toutes tables confondues.'],
+  'Etappe {0} erreicht': ['Reached stage {0}', 'Étape {0} atteinte'],
+  '{0} Runden gespielt. Weniger Punkte sind besser; sie entscheiden, wenn mehrere zugleich den Gipfel erreichen.': ['{0} rounds played. Fewer points are better; they decide when several reach the summit at once.', '{0} manches jouées. Moins de points, c’est mieux ; ils départagent si plusieurs atteignent le sommet en même temps.'],
+  'Neue Partie': ['New game', 'Nouvelle partie'],
+  'Zum Start': ['To the start', 'Vers l’accueil'],
+  'Zurück in den Warteraum': ['Back to the lobby', 'Retour à la salle d’attente'],
+  'Raum verlassen': ['Leave room', 'Quitter la salle'],
+  'Wer den Raum eröffnet hat, startet die nächste Partie.': ['Whoever opened the room starts the next game.', 'Celui qui a ouvert la salle lance la partie suivante.'],
+  'Gewonnen!': ['Won!', 'Gagné !'],
+  'Blau': ['Blue', 'Bleu'],
+  'Eiskristall': ['Ice crystal', 'Cristal de glace'],
+  'Grün': ['Green', 'Vert'],
+  'Tanne': ['Fir tree', 'Sapin'],
+  'Gelb': ['Yellow', 'Jaune'],
+  'Blüte': ['Blossom', 'Fleur'],
+  'Rot': ['Red', 'Rouge'],
+  'Blau {0}': ['Blue {0}', 'Bleu {0}'],
+  'Grün {0}': ['Green {0}', 'Vert {0}'],
+  'Gelb {0}': ['Yellow {0}', 'Jaune {0}'],
+  'Rot {0}': ['Red {0}', 'Rouge {0}'],
+  'Joker': ['Wild', 'Joker'],
+  'ersetzt jede Karte': ['replaces any card', 'remplace toute carte'],
+  'stoppt einen Gegner': ['stops an opponent', 'bloque un adversaire'],
+  'Spielverlauf': ['Game log', 'Déroulé'],
+  'Schnelles Tempo': ['Fast pace', 'Rythme rapide'],
+  'Die Computergegner spielen zügiger.': ['The computer opponents play faster.', 'L’ordinateur joue plus vite.'],
+  '{0} spielt wieder selbst': ['{0} is playing again', '{0} rejoue lui-même'],
+  'Computer spielt für {0}': ['Computer plays for {0}', 'L’ordinateur joue pour {0}'],
+  'Partie abbrechen, zurück in den Warteraum': ['Abort game, back to the lobby', 'Abandonner la partie, retour à la salle d’attente'],
+  'Raumcode {0}': ['Room code {0}', 'Code de la salle {0}'],
+  'Partie Nr. {0} über alle Tische': ['game no. {0} across all tables', 'partie n° {0} toutes tables confondues'],
+  'Dieses Handy leitet gerade die Partie.': ['This phone is currently running the game.', 'Ce téléphone gère la partie en ce moment.'],
+  'Zum Start (Partie bleibt gespeichert)': ['To the start (game stays saved)', 'Vers l’accueil (partie enregistrée)'],
+  /* Etappen */
+  'Basislager': ['Base Camp', 'Camp de base'],
+  'Almweg': ['Alpine Path', 'Sentier d’alpage'],
+  'Serpentinen': ['Switchbacks', 'Lacets'],
+  'Grat': ['Ridge', 'Arête'],
+  'Hängebrücke': ['Rope Bridge', 'Pont suspendu'],
+  'Seilschaft': ['Rope Team', 'Cordée'],
+  'Nebelfeld': ['Fog Bank', 'Brouillard'],
+  'Steilwand': ['Rock Face', 'Paroi'],
+  'Eisrinne': ['Ice Gully', 'Couloir de glace'],
+  'Gipfel': ['Summit', 'Sommet'],
+  'Zwilling': ['Pair', 'Paire'],
+  'Drilling': ['Triple', 'Brelan'],
+  'Vierling': ['Quad', 'Carré'],
+  'Fünfling': ['Quint', 'Quintuple'],
+  'Dreierfolge': ['Run of 3', 'Suite de 3'],
+  'Viererfolge': ['Run of 4', 'Suite de 4'],
+  'Fünferfolge': ['Run of 5', 'Suite de 5'],
+  'Sechserfolge': ['Run of 6', 'Suite de 6'],
+  'Siebenerfolge': ['Run of 7', 'Suite de 7'],
+  'Achterfolge': ['Run of 8', 'Suite de 8'],
+  'Neunerfolge': ['Run of 9', 'Suite de 9'],
+  '{0} Gleiche': ['{0} of a kind', '{0} identiques'],
+  'Folge aus {0}': ['Run of {0}', 'Suite de {0}'],
+  'Zickzack aus {0}': ['Zigzag of {0}', 'Zigzag de {0}'],
+  'Farbfolge aus {0}': ['Colour run of {0}', 'Suite couleur de {0}'],
+  '{0} gerade oder {1} ungerade': ['{0} even or {1} odd', '{0} pairs ou {1} impairs'],
+  '{0} einer Farbe': ['{0} of one colour', '{0} d’une couleur'],
+  'Drilling und 2 Zwillinge': ['Triple and 2 pairs', 'Brelan et 2 paires'],
+  'Drilling und Viererfolge': ['Triple and run of 4', 'Brelan et suite de 4'],
+  'Zickzack aus 5 und Zwilling': ['Zigzag of 5 and a pair', 'Zigzag de 5 et une paire'],
+  '9 gerade oder 9 ungerade': ['9 even or 9 odd', '9 pairs ou 9 impairs'],
+  'Farbfolge aus 4 und Drilling': ['Colour run of 4 and a triple', 'Suite couleur de 4 et un brelan'],
+  '7 einer Farbe und Zwilling': ['7 of one colour and a pair', '7 d’une couleur et une paire'],
+  'Farbfolge aus 5 und Zwilling': ['Colour run of 5 and a pair', 'Suite couleur de 5 et une paire'],
+  'Fünfling und Zickzack aus 3': ['Quint and zigzag of 3', 'Quintuple et zigzag de 3'],
+  '{0} und 2 Zwillinge': ['{0} and 2 pairs', '{0} et 2 paires'],
+  '{0} und {1}': ['{0} and {1}', '{0} et {1}'],
+  '{0} bis {1}': ['{0} to {1}', '{0} à {1}'],
+  'gerade': ['even', 'pair'],
+  'ungerade': ['odd', 'impair'],
+  /* Fehlermeldungen */
+  '2 bis 6 Spieler': ['2 to 6 players', '2 à 6 joueurs'],
+  'Für {0} brauchst du {1} Karten.': ['For {0} you need {1} cards.', 'Pour {0} il te faut {1} cartes.'],
+  'Aussetzen gehört in keine Etappe.': ['Skips don’t belong in a stage.', 'Une passe ne va dans aucune étape.'],
+  'Unbekannte Karte': ['Unknown card', 'Carte inconnue'],
+  'Ein {0} braucht lauter gleiche Zahlen.': ['A {0} needs all the same number.', 'Un(e) {0} exige des chiffres identiques.'],
+  'Alle Karten müssen dieselbe Farbe haben.': ['All cards must have the same colour.', 'Toutes les cartes doivent être de la même couleur.'],
+  'Entweder alle gerade oder alle ungerade.': ['Either all even or all odd.', 'Soit tous pairs, soit tous impairs.'],
+  'So lang kann die Folge nicht werden.': ['The run can’t get that long.', 'La suite ne peut pas être aussi longue.'],
+  'Eine Farbfolge hat nur eine Farbe.': ['A colour run has only one colour.', 'Une suite couleur n’a qu’une couleur.'],
+  'In einer Folge kommt jede Zahl nur einmal vor.': ['Each number appears only once in a run.', 'Dans une suite, chaque chiffre n’apparaît qu’une fois.'],
+  'Im Zickzack haben alle Zahlen den Abstand 2.': ['In a zigzag all numbers are two apart.', 'Dans un zigzag, tous les chiffres sont espacés de 2.'],
+  'Die Lücken in der Folge lassen sich nicht füllen.': ['The gaps in the run can’t be filled.', 'Les trous de la suite ne peuvent pas être comblés.'],
+  'So passt die Folge nicht zwischen 1 und 12.': ['That run doesn’t fit between 1 and 12.', 'Cette suite ne tient pas entre 1 et 12.'],
+  'Ungültiger Zug': ['Invalid move', 'Coup invalide'],
+  'Die Partie ist vorbei.': ['The game is over.', 'La partie est terminée.'],
+  'Die Runde ist vorbei.': ['The round is over.', 'La manche est terminée.'],
+  'Du bist nicht dran.': ['It’s not your turn.', 'Ce n’est pas ton tour.'],
+  'Du hast schon gezogen.': ['You’ve already drawn.', 'Tu as déjà pioché.'],
+  'Aussetzen darf man nicht aufnehmen.': ['Skips can’t be picked up.', 'Une passe ne se ramasse pas.'],
+  'Der Ablagestapel ist leer.': ['The discard pile is empty.', 'La défausse est vide.'],
+  'Zieh zuerst eine Karte.': ['Draw a card first.', 'Pioche d’abord une carte.'],
+  'Deine Etappe liegt schon aus.': ['Your stage is already down.', 'Ton étape est déjà posée.'],
+  'Lege die ganze Etappe auf einmal aus.': ['Lay down the whole stage at once.', 'Pose toute l’étape d’un coup.'],
+  'Diese Karten hast du nicht.': ['You don’t have those cards.', 'Tu n’as pas ces cartes.'],
+  'Eine Etappe braucht mindestens eine Zahlenkarte.': ['A stage needs at least one number card.', 'Une étape a besoin d’au moins une carte numérotée.'],
+  'Anlegen geht erst, wenn deine Etappe ausliegt.': ['You can only add on once your stage is down.', 'Tu ne peux ajouter qu’une fois ton étape posée.'],
+  'Diese Karte hast du nicht.': ['You don’t have that card.', 'Tu n’as pas cette carte.'],
+  'Aussetzen kann man nicht anlegen.': ['Skips can’t be added on.', 'Une passe ne s’ajoute pas.'],
+  'Diese Auslage gibt es nicht.': ['That group doesn’t exist.', 'Ce groupe n’existe pas.'],
+  'Die Karte passt dort nicht.': ['That card doesn’t fit there.', 'Cette carte ne va pas là.'],
+  'Wen soll das Aussetzen treffen?': ['Who should the skip hit?', 'Qui doit passer son tour ?'],
+  'Unbekannter Zug': ['Unknown move', 'Coup inconnu'],
+  'Unbekannter Platz': ['Unknown seat', 'Place inconnue'],
+  'Die Runde läuft noch.': ['The round is still running.', 'La manche est encore en cours.'],
+  'Die Partie läuft schon, und alle Plätze sind besetzt. Warte auf die nächste.': ['The game is already running and all seats are taken. Wait for the next one.', 'La partie a déjà commencé et toutes les places sont prises. Attends la suivante.'],
+  'Die Partie läuft schon. Such dir einen freien Platz aus.': ['The game is already running. Pick a free seat.', 'La partie a déjà commencé. Choisis une place libre.'],
+  'Der Raum ist voll (6 Spieler).': ['The room is full (6 players).', 'La salle est pleine (6 joueurs).'],
+  'Du bist nicht in diesem Raum.': ['You’re not in this room.', 'Tu n’es pas dans cette salle.'],
+  'Ungültige Nachricht': ['Invalid message', 'Message invalide'],
+  'Nur wer den Raum eröffnet hat, ändert die Einstellungen.': ['Only whoever opened the room changes the settings.', 'Seul celui qui a ouvert la salle modifie les réglages.'],
+  'Die Partie läuft schon.': ['The game is already running.', 'La partie a déjà commencé.'],
+  'Nur wer den Raum eröffnet hat, startet die Partie.': ['Only whoever opened the room starts the game.', 'Seul celui qui a ouvert la salle lance la partie.'],
+  'Nur wer den Raum eröffnet hat, kann das.': ['Only whoever opened the room can do that.', 'Seul celui qui a ouvert la salle peut faire ça.'],
+  'Es läuft keine Partie.': ['No game is running.', 'Aucune partie en cours.'],
+  'Die Partie läuft noch.': ['The game is still running.', 'La partie est encore en cours.'],
+  'Dort sitzt schon ein Computer.': ['A computer is already sitting there.', 'Un ordinateur est déjà à cette place.'],
+  'Du spielst in dieser Partie nicht mit.': ['You’re not playing in this game.', 'Tu ne joues pas dans cette partie.'],
+  'Unbekannte Reaktion': ['Unknown reaction', 'Réaction inconnue'],
+  'Nicht so schnell.': ['Not so fast.', 'Pas si vite.'],
+  'Unbekannte Aktion': ['Unknown action', 'Action inconnue'],
+  'Reaktion senden': ['Send reaction', 'Envoyer une réaction'],
+  'Du': ['You', 'Toi'],
+  'dir': ['you', 'toi'],
+  'dich': ['you', 'toi'],
+  'Spieler': ['Players', 'Joueurs'],
+  '{0} Karten': ['{0} cards', '{0} cartes'],
+  '{0}× {1}': ['{0}× {1}', '{0}× {1}'],
+  'Ablage: {0}': ['Discard pile: {0}', 'Défausse : {0}'],
+  'Ablage: {0}, aufnehmen': ['Discard pile: {0}, take it', 'Défausse : {0}, la prendre'],
+  'Du bist alle Karten los.': ['You’re out of cards.', 'Tu n’as plus de cartes.'],
+  '{0} ist alle Karten los.': ['{0} is out of cards.', '{0} n’a plus de cartes.'],
+  '{0} spielt': ['{0} is playing', '{0} joue'],
+  '{0} zieht': ['{0} is drawing', '{0} pioche'],
+  '{0}: {1}': ['{0}: {1}', '{0} : {1}'],
+  'Fortschritt aller Spieler': ['Everyone’s progress', 'Progression de tous'],
+  'Hand nach Farben sortieren': ['Sort hand by colour', 'Trier la main par couleur'],
+  'Hand nach Zahlen sortieren': ['Sort hand by number', 'Trier la main par chiffre'],
+  'auch kurz': ['also short', 'aussi courte'],
+  'gesperrt': ['locked', 'bloquée'],
+  '{0} abwerfen': ['Discard {0}', 'Défausser {0}'],
+  'ja': ['yes', 'oui'],
+  'noch nicht': ['not yet', 'pas encore'],
+  'setzt aus': ['skips', 'passe'],
+  '{0}, {1} … {2}': ['{0}, {1} … {2}', '{0}, {1} … {2}'],
+});
+
+return module.exports;})(__req);
 __m["engine"]=(function(require){var module={exports:{}};var exports=module.exports;
 'use strict';
 /*
@@ -7404,10 +8165,12 @@ const { GameHost } = require('../shared/host.js');
 const RM = require('../shared/room.js');
 const C = require('./cards.js');
 const Net = require('./net.js');
+const I18N = require('./i18n.js');
+const LANG = require('./lang.js');
 const QR = require('../vendor/qrcode.js');
 
 const APP = 'Gipfelsturm';
-const VERSION = '1.2';
+const VERSION = '1.3';
 const REACTIONS = ['😂', '👏', '😱', '🙈', '😤', '🔥', 'Autsch', 'Danke'];
 /* Angaben für Impressum und Datenschutz, beim Bauen aus legal.json eingesetzt */
 const LEGAL = {"name":"Sebastian Straub","street":"Enzianweg 1","city":"89269 Vöhringen","email":"seba.straub99@gmail.com","phone":""};
@@ -7845,7 +8608,7 @@ function avatar(name, bot) {
 }
 
 function fmtNum(n) {
-  return n.toLocaleString('de-DE');
+  return n.toLocaleString(I18N.locale());
 }
 
 /* Eine Kachel pro Tisch: oben Plätze, darunter die Spieler, unten was man tun kann. */
@@ -7855,7 +8618,9 @@ function tableTile(t, onJoin) {
   const b = el('button', 'ttile' + (joinable ? ' open' : ' busy') + (t.phase === 'game' ? ' running' : ''));
   b.type = 'button';
   const head = el('div', 'thead');
-  head.appendChild(el('span', 'ttag', t.size + ' Plätze' + (t.short ? ', kurz' : '') + (t.phase === 'game' && t.hand ? ', Runde ' + t.hand : '')));
+  const tag = el('span', 'ttag');
+  tag.innerHTML = '<span>' + t.size + ' Plätze</span>' + (t.short ? ', <span>kurz</span>' : '') + (t.phase === 'game' && t.hand ? ', <span>Runde ' + t.hand + '</span>' : '');
+  head.appendChild(tag);
   b.appendChild(head);
   const ul = el('ul', 'tseats');
   for (let i = 0; i < t.size; i++) {
@@ -7969,7 +8734,7 @@ function renderMpEnter(msg) {
     const parts = [];
     if (games) parts.push(`${fmtNum(games)} ${games === 1 ? 'Partie' : 'Partien'} mit Freunden`);
     if (devices) parts.push(`${fmtNum(devices)} ${devices === 1 ? 'Gerät war' : 'Geräte waren'} dabei`);
-    stats.textContent = 'Bisher ' + parts.join(', ') + '.';
+    stats.innerHTML = '<span>Bisher</span> ' + parts.map((x) => '<span>' + x + '</span>').join(', ') + '.';
     stats.hidden = false;
   });
   body.appendChild(legalLinks());
@@ -8184,7 +8949,9 @@ function renderLobby() {
     if (p.you) tags.push('du');
     if (p.owner) tags.push('hat eröffnet');
     if (!p.online) tags.push('nicht verbunden');
-    li.appendChild(el('span', 'tag', tags.join(', ')));
+    const tg = el('span', 'tag');
+    tg.innerHTML = tags.map((x) => '<span>' + esc(x) + '</span>').join(', ');
+    li.appendChild(tg);
     list.appendChild(li);
   });
   const lvl = LEVELS.find((l) => l.id === r.cfg.level) || LEVELS[1];
@@ -8243,7 +9010,9 @@ function renderLobby() {
   } else {
     const ow = r.players.find((p) => p.boss && p.online) || r.players.find((p) => p.owner);
     body.appendChild(el('p', 'lede', `Warte, bis ${ow ? ow.name : 'der Eröffner'} die Partie startet.`));
-    body.appendChild(el('p', 'hint', `${r.cfg.size} Plätze${r.cfg.short ? ', kurze Partie' : ''}${r.cfg.open === false ? ', privater Tisch' : ''}.`));
+    const cfgP = el('p', 'hint');
+    cfgP.innerHTML = `<span>${r.cfg.size} Plätze</span>${r.cfg.short ? ', <span>kurze Partie</span>' : ''}${r.cfg.open === false ? ', <span>privater Tisch</span>' : ''}.`;
+    body.appendChild(cfgP);
     body.appendChild(relay);
   }
   body.appendChild(legalLinks());
@@ -9144,6 +9913,18 @@ function hasLegal() {
   return !!(LEGAL && LEGAL.name && LEGAL.street && LEGAL.city && LEGAL.email);
 }
 
+/* Rechtliches bleibt deutsch; in anderen Sprachen steht ein Hinweis davor. */
+function legalNote(w) {
+  w.setAttribute('data-no-i18n', '');
+  if (I18N.lang === 'de') return w;
+  const box = document.createElement('div');
+  const note = document.createElement('p');
+  note.className = 'hint';
+  note.textContent = 'Rechtliche Angaben gibt es nur auf Deutsch.';
+  box.append(note, w);
+  return box;
+}
+
 function openImpressum(back) {
   const w = el('div', 'legaltext');
   w.innerHTML =
@@ -9151,7 +9932,7 @@ function openImpressum(back) {
     `<section><h3>Kontakt</h3><p>E-Mail: ${esc(LEGAL.email)}${LEGAL.phone ? '<br>Telefon: ' + esc(LEGAL.phone) : ''}</p></section>` +
     `<section><h3>Verantwortlich für den Inhalt</h3><p>${esc(LEGAL.name)}, Anschrift wie oben</p></section>` +
     `<p class="hint">${APP} ist ein privates Projekt ohne Werbung und ohne Gewinnabsicht.</p>`;
-  openSheet('imp', 'Impressum', w, { back });
+  openSheet('imp', 'Impressum', legalNote(w), { back });
 }
 
 function openPrivacy(back) {
@@ -9167,7 +9948,7 @@ function openPrivacy(back) {
     `<section><h3>Keine weitere Auswertung</h3><p>Außer den beiden Zählern gibt es keine Analyse-Werkzeuge, keine Werbung und keine eingebundenen sozialen Netzwerke. Der Betreiber erhält keine Spieldaten und führt keine Nutzerprofile.</p></section>` +
     `<section><h3>Deine Rechte</h3><p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch sowie das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren. Der Betreiber speichert selbst keine Daten über einzelne Spieler. Anfragen richtest du an die oben genannte Adresse.</p></section>` +
     `<p class="hint">Stand: November 2026</p>`;
-  openSheet('ds', 'Datenschutz', w, { back });
+  openSheet('ds', 'Datenschutz', legalNote(w), { back });
 }
 
 function switchRow(title, sub, on, onToggle) {
@@ -9222,7 +10003,11 @@ function openMenu() {
     add('Impressum', () => openImpressum(openMenu));
     add('Datenschutz', () => openPrivacy(openMenu));
   }
-  if (S.room) menu.appendChild(el('p', 'hint', `Raumcode ${S.room.code}` + (S.room.nr ? `, Partie Nr. ${fmtNum(S.room.nr)} über alle Tische` : '') + (S.session && S.session.role === 'host' ? '. Dieses Handy leitet gerade die Partie.' : '.')));
+  if (S.room) {
+    const mh = el('p', 'hint');
+    mh.innerHTML = `<span>Raumcode ${S.room.code}</span>` + (S.room.nr ? `, <span>Partie Nr. ${fmtNum(S.room.nr)} über alle Tische</span>` : '') + (S.session && S.session.role === 'host' ? '. <span>Dieses Handy leitet gerade die Partie.</span>' : '.');
+    menu.appendChild(mh);
+  }
   add(solo ? 'Zum Start (Partie bleibt gespeichert)' : 'Raum verlassen', () => {
     if (!solo) store.del('gs.mp');
     leaveSession(true);
@@ -9266,6 +10051,12 @@ function autopilot() {
 
 /* ---------- Start der App ---------- */
 function init() {
+  I18N.init(LANG);
+  document.getElementById('hLang').appendChild(I18N.picker('langpick'));
+  I18N.onChange(() => {
+    $('fan').innerHTML = '';
+    renderHome();
+  });
   for (const b of document.querySelectorAll('[data-back]')) {
     b.innerHTML = ICON.back;
     b.onclick = goHome;
