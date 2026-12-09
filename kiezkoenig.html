@@ -1627,6 +1627,162 @@ button.qr {
   color: var(--surface);
 }
 
+/* Was auf dem Spiel steht: Karten mit „Weg“ / „Neu“ */
+.stake {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 4px 0;
+}
+.stk {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  max-width: 96px;
+  text-align: center;
+}
+.stklabel {
+  min-height: 16px;
+  font: 800 14px/1 var(--display);
+  letter-spacing: 0.2px;
+}
+.stk.lose .stklabel {
+  color: var(--bad);
+}
+.stk.gain .stklabel {
+  color: var(--good);
+}
+.stk.lose .card {
+  box-shadow: 0 0 0 3px var(--bad);
+  border-radius: 8px;
+}
+.stk.gain .card {
+  box-shadow: 0 0 0 3px var(--good);
+  border-radius: 8px;
+}
+.stkname {
+  color: var(--ink2);
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+.stkarrow {
+  color: var(--ink2);
+  font-size: 26px;
+}
+
+/* Hinnehmen zurücknehmen */
+.undo {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(196px + env(safe-area-inset-bottom));
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+  padding: 10px 10px 10px 16px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--surface);
+  box-shadow: var(--lift);
+  animation: rise 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.undo[hidden] {
+  display: none;
+}
+.undofill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: var(--signal);
+  transform-origin: left;
+  animation: undo linear forwards;
+}
+@keyframes undo {
+  to {
+    transform: scaleX(0);
+  }
+}
+.undotext {
+  flex: 1;
+  font-weight: 600;
+}
+.undobtn {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--signal);
+  color: #16202a;
+  font: 800 18px/1 var(--display);
+  cursor: pointer;
+}
+
+/* Letzte Züge: was dich betrifft, hervorheben; Tippen öffnet den Verlauf */
+.feed {
+  cursor: pointer;
+}
+.feed .line.me:not(.new) {
+  color: var(--ink);
+}
+.feed .line.me::before {
+  content: '';
+  flex: none;
+  width: 4px;
+  align-self: stretch;
+  border-radius: 2px;
+  background: var(--signal);
+}
+.feed .more {
+  color: var(--ink2);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Spielverlauf mit Karten */
+.log li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0 6px 10px;
+  border-left: 3px solid transparent;
+}
+.log li:first-child {
+  font-weight: 400;
+}
+.log li.me {
+  border-left-color: var(--signal);
+  font-weight: 600;
+}
+.log li.turnrow {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+.lcards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lcard {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.lcard .card.mini {
+  --cw: 40px;
+}
+
 </style>
 </head>
 <body>
@@ -1696,6 +1852,7 @@ button.qr {
     <div class="actbar" id="actbar"></div>
     <div class="hand" id="hand"></div>
     <div class="rxpal" id="rxPal" hidden></div>
+    <div class="undo" id="undo" hidden role="status"></div>
   </section>
 
   <div id="sheet" class="sheet" hidden></div>
@@ -2183,7 +2340,7 @@ module.exports = Object.assign({}, require('./lang-common.js'), {
   'Noch 1 Karte ausspielen': ['1 more card to play', 'Encore 1 carte à jouer'],
   'Noch {0} Karten ausspielen': ['{0} more cards to play', 'Encore {0} cartes à jouer'],
   'Beende deinen Zug': ['End your turn', 'Termine ton tour'],
-  '{0} von 3 Karten gespielt': ['{0} of 3 cards played', '{0} cartes jouées sur 3'],
+  '{0} von 3 Karten gespielt': ['{0} of 3 cards played', 'Cartes jouées : {0} sur 3'],
   'drei komplette Viertel': ['three complete districts', 'trois quartiers complets'],
   'Noch {0} Karten im Stapel': ['{0} cards left in the deck', 'Encore {0} cartes dans la pioche'],
   'Bank {0}': ['Bank {0}', 'Banque {0}'],
@@ -2510,6 +2667,33 @@ module.exports = Object.assign({}, require('./lang-common.js'), {
   'Doppelte': ['Double', 'Double'],
   '{0} (Computer)': ['{0} (computer)', '{0} (ordinateur)'],
   'Reaktion senden': ['Send reaction', 'Envoyer une réaction'],
+  /* Was auf dem Spiel steht, Nachrichten, Rückgängig */
+  'Du verlierst': ['You lose', 'Tu perds'],
+  'Du bekommst': ['You get', 'Tu reçois'],
+  'Du gibst': ['You give', 'Tu donnes'],
+  'Hingenommen': ['Accepted', 'Accepté'],
+  'Rückgängig': ['Undo', 'Annuler'],
+  'Weg': ['Gone', 'Perdu'],
+  'Neu': ['New', 'Nouveau'],
+  'OK': ['OK', 'OK'],
+  'Weiter (noch {0})': ['Next ({0} more)', 'Suivant (encore {0})'],
+  '{0} staubt ab': ['{0} snatches', '{0} chaparde'],
+  '{0} tauscht mit dir': ['{0} swaps with you', '{0} échange avec toi'],
+  'Du gibst {0} ab und bekommst {1}.': ['You give up {0} and get {1}.', 'Tu cèdes {0} et reçois {1}.'],
+  '{0} übernimmt': ['{0} takes over', '{0} rachète'],
+  '{0} übernimmt dein komplettes Viertel {1}.': ['{0} takes over your complete district {1}.', '{0} rachète ton quartier complet {1}.'],
+  '{0} zahlt mit Straßen': ['{0} pays with streets', '{0} paie avec des rues'],
+  '{0} zahlt dir {1}. Das bekommst du:': ['{0} pays you {1}. You get:', '{0} te paie {1}. Tu reçois :'],
+  'Du zahlst alles': ['You pay everything', 'Tu paies tout'],
+  'Du hattest nicht genug und gibst {0} alles, was geht: {1}.': ['You didn’t have enough and give {0} everything you can: {1}.', 'Tu n’avais pas assez et donnes à {0} tout ce que tu peux : {1}.'],
+  'Abgewehrt': ['Blocked', 'Bloqué'],
+  '{0} wehrt deine Aktion mit einem Einspruch ab.': ['{0} blocks your action with an objection.', '{0} bloque ton action avec une objection.'],
+  'Ganzer Spielverlauf': ['Full game log', 'Tout le déroulé'],
+  'Eine Karte weniger reicht auch. Wechselgeld gibt es nicht.': ['One card fewer is enough too. There’s no change.', 'Une carte de moins suffit aussi. Pas de monnaie rendue.'],
+  'Ganzen Spielverlauf öffnen': ['Open the full game log', 'Ouvrir tout le déroulé'],
+  'Neueste oben. Hervorgehoben ist, was dich betrifft.': ['Newest first. Highlighted is what concerns you.', 'Le plus récent en haut. En surbrillance : ce qui te concerne.'],
+  'Du tauschst mit {0}: {1} gegen {2}.': ['You swap with {0}: {1} for {2}.', 'Tu échanges avec {0} : {1} contre {2}.'],
+  '{0} tauscht mit {1}: {2} gegen {3}.': ['{0} swaps with {1}: {2} for {3}.', '{0} échange avec {1} : {2} contre {3}.'],
   'Deine Bank: {0}': ['Your bank: {0}', 'Ta banque : {0}'],
 });
 
@@ -2759,7 +2943,7 @@ function newGame(opts) {
 function log(G, e) {
   e.seq = ++G.seq;
   G.log.push(e);
-  if (G.log.length > 40) G.log.splice(0, G.log.length - 40);
+  if (G.log.length > 60) G.log.splice(0, G.log.length - 60);
 }
 
 function drawCards(G, p, k) {
@@ -3186,7 +3370,7 @@ function resolve(G) {
     }
     for (const b of bl) G.builds[p].push(b);
     fixBuilds(G, p);
-    log(G, { t: 'brokeset', p, from: q, color: pd.color });
+    log(G, { t: 'brokeset', p, from: q, color: pd.color, cards: list.slice() });
   }
   finishTarget(G, true);
   return false;
@@ -3570,63 +3754,41 @@ function wantsNo(G, p, cfg, rnd) {
 
 /* Bezahlen: möglichst wenig Überzahlung, Geld vor Straßen, Straßen aus kompletten Vierteln zuletzt */
 function choosePayment(G, p, amount) {
-  const bank = G.bank[p].slice();
-  const bankSum = E.worth(bank);
-  if (bankSum >= amount) {
-    /* kleinste Summe ≥ Betrag aus der Bank */
-    const vals = bank.map((id) => C(id).value);
-    const best = { sum: Infinity, pick: null };
-    const n = bank.length;
-    if (n <= 16) {
-      for (let m = 1; m < 1 << n; m++) {
-        let s = 0;
-        for (let i = 0; i < n; i++) if (m & (1 << i)) s += vals[i];
-        if (s >= amount && (s < best.sum || (s === best.sum && popcount(m) < popcount(best.pick)))) {
-          best.sum = s;
-          best.pick = m;
-        }
-      }
-      const out = [];
-      for (let i = 0; i < n; i++) if (best.pick & (1 << i)) out.push(bank[i]);
-      return out;
-    }
-    const sorted = bank.slice().sort((a, b) => C(b).value - C(a).value);
-    const out = [];
-    let s = 0;
-    for (const id of sorted) {
-      if (s >= amount) break;
-      out.push(id);
-      s += C(id).value;
-    }
-    return out;
-  }
-  const out = bank.slice();
-  let s = bankSum;
-  const rest = E.payables(G, p).filter((id) => out.indexOf(id) < 0);
+  const all = E.payables(G, p).filter((id) => C(id).value > 0);
+  if (E.worth(all) <= amount) return E.payables(G, p).slice();
+  /* Was es kostet, eine Karte herzugeben: Geld genau seinen Wert, Straßen deutlich mehr,
+   * Straßen aus kompletten oder fast kompletten Vierteln am meisten. */
+  const inBank = new Set(G.bank[p]);
   const cost = (id) => {
+    const v = C(id).value;
+    if (inBank.has(id)) return v;
     const x = G.props[p].find((y) => y.c === id);
-    if (!x) return 1 + C(id).value * 0.1; /* Haus, Hotel */
-    let k = 2 + C(id).value * 0.2;
+    if (!x) return v + 1; /* Haus, Hotel */
+    let k = v + 3;
     if (E.inFullSet(G, p, id)) k += 30;
     else if (need(G, p, x.color) <= 1) k += 6;
     return k;
   };
-  rest.sort((a, b) => cost(a) - cost(b));
-  for (const id of rest) {
-    if (s >= amount) break;
-    out.push(id);
-    s += C(id).value;
+  /* Rucksack über die Summe (gedeckelt beim Betrag): günstigste Auswahl, die reicht.
+   * Bei Gleichstand weniger Straßen, dann weniger Karten. */
+  const better = (a, b) => !b || a.c < b.c - 1e-9 || (Math.abs(a.c - b.c) < 1e-9 && (a.p < b.p || (a.p === b.p && a.ids.length < b.ids.length)));
+  let best = new Array(amount + 1).fill(null);
+  best[0] = { c: 0, p: 0, ids: [] };
+  for (const id of all) {
+    const v = C(id).value;
+    const w = cost(id);
+    const isP = inBank.has(id) ? 0 : 1;
+    const next = best.slice();
+    for (let s = 0; s <= amount; s++) {
+      const cur = best[s];
+      if (!cur) continue;
+      const t = Math.min(amount, s + v);
+      const cand = { c: cur.c + w, p: cur.p + isP, ids: cur.ids.concat(id) };
+      if (better(cand, next[t])) next[t] = cand;
+    }
+    best = next;
   }
-  return out;
-}
-
-function popcount(m) {
-  let k = 0;
-  while (m) {
-    k += m & 1;
-    m >>>= 1;
-  }
-  return k;
+  return best[amount] ? best[amount].ids : all;
 }
 
 /* Abwerfen: behalten, was am meisten wert ist */
@@ -3685,7 +3847,8 @@ const E = require('./engine.js');
 const B = require('./bots.js');
 
 /* Wartezeiten der Bots in ms, damit Menschen mitlesen können */
-const DELAY = { play: 1100, first: 1500, respond: 900, pay: 1000, discard: 700 };
+const DELAY = { play: 1100, first: 1500, respond: 900, pay: 1000, discard: 700, after: 900 };
+const SLOW = ['rent', 'debt', 'birthday', 'sly', 'forced', 'breaker', 'took', 'swapped', 'brokeset', 'paid', 'blocked', 'no'];
 
 class GameHost {
   /*
@@ -3780,6 +3943,15 @@ class GameHost {
     return pub;
   }
 
+  /* Anhalten, solange jemand am Handy etwas Wichtiges liest (nur allein gegen den Computer) */
+  hold(on) {
+    on = !!on;
+    if (this.held === on) return;
+    this.held = on;
+    if (on) this._clear();
+    else this._plan();
+  }
+
   _clear() {
     if (this.timer !== null) {
       (this.hooks.clearTimeout || clearTimeout)(this.timer);
@@ -3801,7 +3973,7 @@ class GameHost {
   /* Wer ist dran, und muss dafür ein Bot einspringen? */
   _plan() {
     this._clear();
-    if (this.dead) return;
+    if (this.dead || this.held) return;
     const G = this.G;
     const w = E.waiting(G);
     if (w < 0) return;
@@ -3810,6 +3982,9 @@ class GameHost {
     if (G.phase === 'pending') ms = G.pending.stage === 'pay' ? DELAY.pay : DELAY.respond;
     else if (G.phase === 'discard') ms = DELAY.discard;
     else ms = this.lastTurn !== G.turnNo ? DELAY.first : DELAY.play;
+    /* Nach Aktionen, die andere treffen, etwas länger stehen lassen, damit man mitkommt */
+    const last = G.log[G.log.length - 1];
+    if (last && SLOW.indexOf(last.t) >= 0) ms += DELAY.after;
     if (bot) this._later(() => this._botAct(w), ms);
     else if (this.away[w] && this.cfg.awayGrace) this._later(() => this._botAct(w), this.cfg.awayGrace);
   }
@@ -8197,7 +8372,7 @@ const LANG = require('./lang.js');
 const QR = require('../vendor/qrcode.js');
 
 const APP = 'Kiezkönig';
-const VERSION = '1.2';
+const VERSION = '1.3';
 const REACTIONS = ['😂', '👏', '😱', '🙈', '😤', '🔥', 'Autsch', 'Danke'];
 /* Angaben für Impressum und Datenschutz, beim Bauen aus legal.json eingesetzt */
 const LEGAL = {"name":"Sebastian Straub","street":"Enzianweg 1","city":"89269 Vöhringen","email":"seba.straub99@gmail.com","phone":""};
@@ -8282,6 +8457,8 @@ const S = {
   promptKey: '',
   lastSeq: 0,
   feed: [],
+  news: [],
+  sent: '',
   draws: [],
   handIds: null,
   shownEnd: false,
@@ -8440,10 +8617,13 @@ function leaveSession(leaveRoom) {
   S.promptKey = '';
   S.lastSeq = 0;
   S.feed = [];
+  S.news = [];
   S.draws = [];
   S.handIds = null;
   S.pile = null;
   S.busy = false;
+  clearTimeout(acceptWithUndo.t);
+  $('undo').hidden = true;
   $('rxPal').hidden = true;
   $('hand').innerHTML = '';
   $('opps').innerHTML = '';
@@ -8494,6 +8674,7 @@ function onView(v) {
       S.promptKey = '';
       S.lastSeq = 0;
       S.feed = [];
+      S.news = [];
       S.draws = [];
       S.handIds = null;
     }
@@ -9136,6 +9317,7 @@ function renderGame() {
     }
   }
   renderPrompt(g);
+  showNews();
   netState();
   autopilot();
 }
@@ -9169,6 +9351,94 @@ function renderOpps(g) {
     d.setAttribute('aria-label', `${s.name}: ${g.hands[i]} Karten, Bank ${E.worth(g.bank[i])} Mio., ${E.fullColors(g, i).length} komplette Viertel`);
     d.onclick = () => openPlayer(i);
     box.appendChild(d);
+  }
+}
+
+
+/* ---------- Was dich gerade getroffen hat: groß, mit den Karten ---------- */
+function touches(g, e) {
+  const me = g.me;
+  return e.p === me || e.target === me || e.from === me || e.to === me || e.with === me || e.against === me || (e.t === 'rent' && (e.targets || []).indexOf(me) >= 0) || e.t === 'birthday';
+}
+
+function newsFor(g, e) {
+  const me = g.me;
+  const N = (i) => nameOf(g, i);
+  const lose = (ids) => ids.map((id, k) => ({ id, label: k ? '' : 'Weg', tone: 'lose' }));
+  const gain = (ids) => ids.map((id, k) => ({ id, label: k ? '' : 'Neu', tone: 'gain' }));
+  /* Selbst eben hingenommen: hast du schon gesehen */
+  if (S.sent === 'accept' && ['took', 'swapped', 'brokeset'].indexOf(e.t) >= 0) return null;
+  if (e.t === 'took' && e.from === me && e.p !== me) return { title: `${N(e.p)} staubt ab`, text: `${N(e.p)} nimmt dir ${C.cardName(e.c)} weg.`, items: lose([e.c]) };
+  if (e.t === 'swapped' && e.with === me && e.p !== me) return { title: `${N(e.p)} tauscht mit dir`, text: `Du gibst ${C.cardName(e.take)} ab und bekommst ${C.cardName(e.give)}.`, items: [...lose([e.take]), { arrow: true }, ...gain([e.give])] };
+  if (e.t === 'brokeset' && e.from === me && e.p !== me) return { title: `${N(e.p)} übernimmt`, text: `${N(e.p)} übernimmt dein komplettes Viertel ${dist(e.color)}.`, items: lose(e.cards || []) };
+  if (e.t === 'paid' && e.to === me && e.p !== me && e.cards.some((id) => E.isProp(id))) return { title: `${N(e.p)} zahlt mit Straßen`, text: `${N(e.p)} zahlt dir ${mio(e.amount)}. Das bekommst du:`, items: gain(e.cards) };
+  if (e.t === 'paid' && e.p === me) {
+    const chose = S.sent === 'pay';
+    S.sent = '';
+    if (!chose && e.cards.length) return { title: 'Du zahlst alles', text: `Du hattest nicht genug und gibst ${N(e.to)} alles, was geht: ${mio(e.amount)}.`, items: lose(e.cards) };
+    return null;
+  }
+  if (e.t === 'blocked' && e.from === me && e.p !== me) {
+    const chose = S.sent === 'accept';
+    S.sent = '';
+    if (!chose) return { title: 'Abgewehrt', text: `${N(e.p)} wehrt deine Aktion mit einem Einspruch ab.`, items: [] };
+  }
+  return null;
+}
+
+/* Gesammelte Nachrichten nacheinander zeigen, wenn gerade nichts anderes offen ist */
+function showNews() {
+  const host = isSolo() && S.session && S.session.host;
+  if (!S.news.length) {
+    if (host && host.hold) host.hold(false);
+    return;
+  }
+  if (host && host.hold) host.hold(true);
+  if (S.sheet || !$('undo').hidden) return;
+  const n = S.news[0];
+  const w = el('div', 'stack');
+  w.appendChild(el('p', 'lede big', n.text));
+  if (n.items.length) w.appendChild(stakeRow(n.items));
+  const foot = el('div', 'stack');
+  const more = S.news.length - 1;
+  const ok = optBtn(more ? `Weiter (noch ${more})` : 'OK', () => {
+    S.news.shift();
+    closeSheet();
+    showNews();
+  }, 'primary');
+  foot.appendChild(ok);
+  openSheet('news', n.title, w, { sticky: true, footer: foot });
+  /* Testlauf mit Autopilot: nicht hängen bleiben */
+  if (S.auto) setTimeout(() => S.sheet && S.sheet.type === 'news' && ok.click(), 250);
+}
+
+/* Karten, die zu einer Zeile im Spielverlauf gehören */
+function eventCards(e) {
+  switch (e.t) {
+    case 'bank':
+    case 'prop':
+    case 'rent':
+    case 'go':
+    case 'house':
+    case 'hotel':
+    case 'birthday':
+    case 'debt':
+    case 'breaker':
+      return Number.isInteger(e.c) ? [e.c] : [];
+    case 'sly':
+      return [e.c, e.take];
+    case 'forced':
+      return [e.c, e.give, e.take];
+    case 'took':
+      return [e.c];
+    case 'swapped':
+      return [e.give, e.take];
+    case 'brokeset':
+      return e.cards || [];
+    case 'paid':
+      return e.cards.length <= 6 ? e.cards : [];
+    default:
+      return [];
   }
 }
 
@@ -9216,7 +9486,7 @@ function eventText(g, e) {
     case 'took':
       return `${N(e.p)} ${V(g, e.p, 'nimmst', 'nimmt')} ${NN(e.from)} ${card(e.c)} weg.`;
     case 'swapped':
-      return `${N(e.p)} ${V(g, e.p, 'tauschst', 'tauscht')} ${card(e.give)} gegen ${card(e.take)}.`;
+      return Number.isInteger(e.with) ? `${N(e.p)} ${V(g, e.p, 'tauschst', 'tauscht')} mit ${NN(e.with)}: ${card(e.give)} gegen ${card(e.take)}.` : `${N(e.p)} ${V(g, e.p, 'tauschst', 'tauscht')} ${card(e.give)} gegen ${card(e.take)}.`;
     case 'brokeset':
       return `${N(e.p)} ${V(g, e.p, 'übernimmst', 'übernimmt')} ${dist(e.color)} von ${e.from === g.me ? 'dir' : N(e.from)}!`;
     case 'discard':
@@ -9249,20 +9519,26 @@ function renderFeed(g) {
       if (!first && e.t === 'turn' && e.drew > 0) S.draws.push({ p: e.p, k: e.drew });
       const c = eventCard(e);
       if (c >= 0) S.pile = { c, who: e.p, word: PILE_WORD[e.t] || '' };
+      if (!first) {
+        const n = newsFor(g, e);
+        if (n) S.news.push(n);
+      }
       const text = eventText(g, e);
       if (!text) continue;
-      S.feed.push({ seq: e.seq, text, c, t: e.t, mine: e.p === g.me });
+      S.feed.push({ seq: e.seq, text, c, t: e.t, mine: e.p === g.me, me: touches(g, e) });
     }
+    S.sent = '';
     if (S.feed.length > 4) S.feed.splice(0, S.feed.length - 4);
     S.lastSeq = g.log[g.log.length - 1].seq;
     const box = $('feed');
     box.innerHTML = '';
     const list = S.feed.slice().reverse();
     list.forEach((f, k) => {
-      const row = el('div', 'line' + (k === 0 ? ' new' : '') + (f.t === 'no' || f.t === 'blocked' ? ' alarm' : '') + (f.t === 'win' ? ' win' : ''));
+      const row = el('div', 'line' + (k === 0 ? ' new' : '') + (f.t === 'no' || f.t === 'blocked' ? ' alarm' : '') + (f.t === 'win' ? ' win' : '') + (f.me ? ' me' : ''));
       row.appendChild(el('span', '', f.text));
       box.appendChild(row);
     });
+    box.appendChild(el('div', 'more', 'Ganzer Spielverlauf'));
     /* zuletzt gespielte Karte groß in der Mitte */
     const pile = $('pile');
     pile.innerHTML = '';
@@ -9735,6 +10011,37 @@ function renderPrompt(g) {
   else openRespond(g);
 }
 
+/* Karten mit Beschriftung, z. B. was weggeht und was dazukommt */
+function stakeRow(items) {
+  const row = el('div', 'stake');
+  for (const it of items) {
+    if (it.arrow) {
+      row.appendChild(el('span', 'stkarrow', '⇄'));
+      continue;
+    }
+    const b = el('div', 'stk' + (it.tone ? ' ' + it.tone : ''));
+    b.appendChild(el('span', 'stklabel', it.label || '\u00a0'));
+    b.appendChild(cardEl(it.id, 'mid'));
+    b.appendChild(el('span', 'stkname', C.cardName(it.id)));
+    row.appendChild(b);
+  }
+  return row;
+}
+
+/* Was bei einer Aktion für dich auf dem Spiel steht */
+function stakeOf(g, pd) {
+  const me = g.me;
+  const target = pd.cur === me;
+  if (pd.kind === 'sly') return [{ id: pd.take, label: target ? 'Du verlierst' : 'Du bekommst', tone: target ? 'lose' : 'gain' }];
+  if (pd.kind === 'forced') {
+    const mine = target ? pd.take : pd.give;
+    const theirs = target ? pd.give : pd.take;
+    return [{ id: mine, label: 'Du gibst', tone: 'lose' }, { arrow: true }, { id: theirs, label: 'Du bekommst', tone: 'gain' }];
+  }
+  if (pd.kind === 'breaker') return E.setCards(g, pd.cur, pd.color).map((id, k) => ({ id, label: k ? '' : target ? 'Du verlierst' : 'Du bekommst', tone: target ? 'lose' : 'gain' }));
+  return [];
+}
+
 function openRespond(g) {
   const pd = g.pending;
   const me = g.me;
@@ -9743,7 +10050,9 @@ function openRespond(g) {
   let text = pendingText(g, pd);
   if (pd.chain > 0) text += me === pd.from ? ` ${nameOf(g, pd.cur)} legt Einspruch ein!` : ` ${nameOf(g, pd.from)} kontert mit einem Einspruch!`;
   w.appendChild(el('p', 'lede big', text));
-  if (pd.card >= 0) {
+  const items = stakeOf(g, pd);
+  if (items.length) w.appendChild(stakeRow(items));
+  else if (pd.card >= 0) {
     const row = el('div', 'pickrow center');
     row.appendChild(cardEl(pd.card, 'mid'));
     w.appendChild(row);
@@ -9752,8 +10061,39 @@ function openRespond(g) {
   const foot = el('div', 'stack');
   const isActor = me === pd.from;
   foot.appendChild(optBtn(isActor ? 'Gegen-Einspruch spielen' : 'Einspruch! spielen', () => play({ t: 'no' }), 'primary'));
-  foot.appendChild(optBtn(isActor ? 'Einspruch hinnehmen' : 'Hinnehmen', () => play({ t: 'accept' })));
+  foot.appendChild(optBtn(isActor ? 'Einspruch hinnehmen' : 'Hinnehmen', () => (myNo ? acceptWithUndo() : play({ t: 'accept' }))));
   openSheet('respond', isActor ? 'Einspruch gegen dich' : 'Willst du das abwehren?', w, { sticky: true, footer: foot, prompt: true });
+}
+
+/* Hinnehmen, obwohl ein Einspruch auf der Hand ist: ein paar Sekunden lang zurücknehmbar */
+const UNDO_MS = 4000;
+function acceptWithUndo() {
+  const key = S.promptKey;
+  closeSheet();
+  const bar = $('undo');
+  bar.innerHTML = '';
+  const fill = el('span', 'undofill');
+  fill.style.animationDuration = UNDO_MS + 'ms';
+  const back = el('button', 'undobtn', 'Rückgängig');
+  back.type = 'button';
+  bar.append(fill, el('span', 'undotext', 'Hingenommen'), back);
+  bar.hidden = false;
+  clearTimeout(acceptWithUndo.t);
+  const still = () => S.game && S.game.phase === 'pending' && S.game.pending.wait === S.game.me && S.promptKey === key;
+  acceptWithUndo.t = setTimeout(() => {
+    bar.hidden = true;
+    if (still()) {
+      S.sent = 'accept';
+      play({ t: 'accept' });
+    }
+  }, UNDO_MS);
+  back.onclick = () => {
+    clearTimeout(acceptWithUndo.t);
+    bar.hidden = true;
+    if (!still()) return;
+    S.promptKey = '';
+    renderPrompt(S.game);
+  };
 }
 
 function openPay(g) {
@@ -9772,11 +10112,16 @@ function openPay(g) {
     ['Häuser und Hotels', g.builds[me].map((b) => b.c)],
   ];
   const sum = el('p', 'paysum');
-  const btn = optBtn('Bezahlen', () => play({ t: 'pay', cards: Array.from(sel) }), 'primary');
+  const over = el('p', 'hint', 'Eine Karte weniger reicht auch. Wechselgeld gibt es nicht.');
+  const btn = optBtn('Bezahlen', () => {
+    S.sent = 'pay';
+    play({ t: 'pay', cards: Array.from(sel) });
+  }, 'primary');
   const upd = () => {
     const t = total();
     const ok = t >= pd.amount || sel.size === all.length;
     sum.textContent = `Ausgewählt: ${mio(t)} von ${mio(pd.amount)}`;
+    over.hidden = !(t > pd.amount && Array.from(sel).some((id) => t - E.card(id).value >= pd.amount));
     sum.classList.toggle('ok', ok);
     btn.disabled = !ok;
   };
@@ -9802,7 +10147,7 @@ function openPay(g) {
     w.appendChild(row);
   }
   const foot = el('div', 'stack');
-  foot.append(sum, btn);
+  foot.append(sum, over, btn);
   upd();
   openSheet('pay', `Zahle ${mio(pd.amount)}`, w, { sticky: true, footer: foot, prompt: true });
 }
@@ -10011,6 +10356,8 @@ function closeSheet() {
   $('sheet').hidden = true;
   $('sheet').innerHTML = '';
   S.sheet = null;
+  /* Wartet noch eine Nachricht, kommt sie jetzt */
+  if (S.news.length && S.screen === 'game') setTimeout(() => S.game && showNews(), 0);
 }
 
 
@@ -10079,7 +10426,7 @@ function openMenu() {
     menu.appendChild(b);
     return b;
   };
-  add('Spielverlauf', openLog);
+  add('Spielverlauf', () => openLog(openMenu));
   add('Regeln und Karten', () => openRules(openMenu));
   const solo = isSolo();
   if (solo) {
@@ -10122,18 +10469,34 @@ function openMenu() {
   openSheet('menu', 'Menü', menu);
 }
 
-function openLog() {
+function openLog(back) {
   const g = S.game;
   const w = el('div', 'stack');
+  w.appendChild(el('p', 'hint', 'Neueste oben. Hervorgehoben ist, was dich betrifft.'));
   const ul = el('ul', 'log');
   for (const e of g.log.slice().reverse()) {
     const t = eventText(g, e);
-    if (t) ul.appendChild(el('li', '', t));
+    if (!t) continue;
+    const li = el('li', (e.t === 'turn' ? 'turnrow' : '') + (e.t !== 'turn' && touches(g, e) ? ' me' : ''));
+    li.appendChild(el('span', 'ltext', t));
+    const ids = eventCards(e);
+    if (ids.length) {
+      const row = el('span', 'lcards');
+      for (const id of ids) {
+        const b = el('button', 'lcard');
+        b.type = 'button';
+        b.appendChild(cardEl(id, 'mini'));
+        b.setAttribute('aria-label', C.cardName(id));
+        b.onclick = () => cardSheet(id, C.cardName(id));
+        row.appendChild(b);
+      }
+      li.appendChild(row);
+    }
+    ul.appendChild(li);
   }
   w.appendChild(ul);
-  openSheet('log', 'Spielverlauf', w, { back: openMenu });
+  openSheet('log', 'Spielverlauf', w, back ? { back } : {});
 }
-
 
 /* ---------- Testhilfe: spielt die eigenen Züge automatisch (?auto=1) ---------- */
 function autopilot() {
@@ -10181,6 +10544,10 @@ function init() {
   };
   $('gMenu').innerHTML = ICON.menu;
   $('gMenu').onclick = openMenu;
+  /* Tippen auf die letzten Züge öffnet den ganzen Spielverlauf */
+  $('feed').onclick = () => S.game && openLog();
+  $('feed').setAttribute('role', 'button');
+  $('feed').setAttribute('aria-label', 'Ganzen Spielverlauf öffnen');
   $('hSolo').onclick = () => {
     renderSolo();
     show('solo');
