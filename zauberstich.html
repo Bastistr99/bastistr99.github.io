@@ -1493,6 +1493,189 @@ button.qr {
   color: var(--surface);
 }
 
+/* ---------- Am Tisch: Bedenkzeit, Chat, Reaktionen (in allen Spielen gleich) ---------- */
+.tbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 50;
+  height: 4px;
+  pointer-events: none;
+  background: var(--line);
+}
+.tbar[hidden],
+.tclock[hidden] {
+  display: none;
+}
+.tbar i {
+  display: block;
+  height: 100%;
+  background: var(--ink2, var(--ink));
+  transform-origin: left;
+  transition: transform 0.2s linear;
+}
+.tbar.mine i {
+  background: var(--ink);
+}
+.tbar.warn i {
+  background: var(--bad);
+}
+.tclock {
+  position: absolute;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + var(--tclock-top, 70px));
+  z-index: 50;
+  transform: translateX(-50%);
+  pointer-events: none;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--surface);
+  font: 800 17px/1 var(--display);
+  box-shadow: var(--lift);
+}
+.tclock.warn {
+  background: var(--bad);
+  color: #fff;
+  animation: tpulse 0.5s ease-in-out infinite alternate;
+}
+@keyframes tpulse {
+  to {
+    transform: translateX(-50%) scale(1.1);
+  }
+}
+.chatbtn {
+  position: relative;
+}
+.chatbtn svg {
+  width: 22px;
+  height: 22px;
+}
+.chatbtn:not([data-n=''])::after {
+  content: attr(data-n);
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--bad);
+  color: #fff;
+  font: 700 11px/18px var(--body);
+  text-align: center;
+}
+.chatlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chatlist li {
+  align-self: flex-start;
+  max-width: 82%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 14px 14px 14px 4px;
+  border: 1px solid var(--line);
+  background: var(--raised, var(--surface));
+}
+.chatlist li.you {
+  align-self: flex-end;
+  border-radius: 14px 14px 4px 14px;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+.chatlist li.chatempty {
+  align-self: center;
+  border: 0;
+  background: none;
+  color: var(--ink2, var(--ink));
+}
+.chatname {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.chattext {
+  font-size: 16px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.chatform {
+  display: flex;
+  gap: 8px;
+}
+.chatform input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: var(--raised, var(--surface));
+  color: var(--ink);
+  font: 16px var(--body);
+}
+.chatform .btn {
+  flex: none;
+  width: auto;
+  padding: 0 18px;
+}
+.bubble.chatb {
+  width: max-content;
+  max-width: 210px;
+  white-space: normal;
+  text-align: left;
+  font: 600 15px/1.25 var(--body);
+}
+.rxpal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: min(330px, calc(100% - 20px));
+}
+.rxpal[hidden] {
+  display: none;
+}
+.rxpal button.emo {
+  flex: none;
+  width: 54px;
+  min-width: 0;
+}
+.rxpal button.word {
+  flex: 1 1 40%;
+  font-size: 16px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tclock.warn {
+    animation: none;
+  }
+  .tbar i {
+    transition: none;
+  }
+}
+.tleft {
+  flex: none;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 800 15px/1 var(--display);
+}
+.tleft[hidden] {
+  display: none;
+}
+.tleft.warn {
+  background: var(--bad);
+  color: #fff;
+}
+
 </style>
 </head>
 <body>
@@ -1957,6 +2140,31 @@ module.exports = {
   'Abbrechen': ['Cancel', 'Annuler'],
   'Teilen geht hier leider nicht': ['Sharing isn’t possible here', 'Partage impossible ici'],
   'Verbunden über {0}.': ['Connected via {0}.', 'Connecté via {0}.'],
+  /* Am Tisch: Reaktionen, Chat, Bedenkzeit */
+  'Schneller!': ['Hurry up!', 'Plus vite !'],
+  'Ja!': ['Yes!', 'Oui !'],
+  'Nee!': ['Nope!', 'Non !'],
+  'Glück gehabt': ['Lucky you', 'Veinard'],
+  'Na warte!': ['Just you wait!', 'Attends voir !'],
+  'Gut gespielt': ['Well played', 'Bien joué'],
+  'Frechheit!': ['Cheeky!', 'Gonflé !'],
+  'Upsi': ['Oops', 'Oups'],
+  'Hehe': ['Hehe', 'Hihi'],
+  'Sorry': ['Sorry', 'Pardon'],
+  'Chat': ['Chat', 'Chat'],
+  'Chat öffnen': ['Open chat', 'Ouvrir le chat'],
+  'Nachricht': ['Message', 'Message'],
+  'Senden': ['Send', 'Envoyer'],
+  'Noch keine Nachrichten. Schreib was!': ['No messages yet. Write something!', 'Pas encore de messages. Écris quelque chose !'],
+  'Die Nachricht ist leer.': ['The message is empty.', 'Le message est vide.'],
+  'Nicht so schnell.': ['Not so fast.', 'Pas si vite.'],
+  'Bedenkzeit pro Zug': ['Time per move', 'Temps par coup'],
+  'Aus': ['Off', 'Non'],
+  '{0} s': ['{0} s', '{0} s'],
+  'Noch {0} s': ['{0} s left', 'Encore {0} s'],
+  'Wer länger braucht, für den entscheidet der Computer diesen Zug.': ['If someone takes longer, the computer makes that move for them.', 'Si quelqu’un met plus longtemps, l’ordinateur joue ce coup à sa place.'],
+  'Bedenkzeit {0} s': ['{0} s per move', '{0} s par coup'],
+  'ohne Bedenkzeit': ['no time limit', 'sans limite de temps'],
 };
 
 return module.exports;})(__req);
@@ -2236,6 +2444,233 @@ module.exports = Object.assign({}, require('./lang-common.js'), {
   'Du bist an Tisch {0} eingeladen. Wie sollen dich die anderen sehen?': ['You’re invited to table {0}. How should the others see you?', 'Tu es invité à la table {0}. Comment les autres doivent-ils te voir ?'],
   'Spieler': ['Players', 'Joueurs'],
 });
+
+return module.exports;})(__req);
+__m["social"]=(function(require){var module={exports:{}};var exports=module.exports;
+'use strict';
+/*
+ * Am Tisch mit Freunden: Reaktionen, Chat und Bedenkzeit.
+ * In allen Kartenspielen gleich. Das Spiel gibt nur ein paar Helfer mit.
+ */
+const REACTIONS = ['😂', '👏', '😱', '🙈', '😤', '🔥', '🐢', '🍀', 'Schneller!', 'Ja!', 'Nee!', 'Glück gehabt', 'Na warte!', 'Gut gespielt', 'Frechheit!', 'Upsi', 'Hehe', 'Sorry'];
+const TURN_CHOICES = [0, 10, 20, 30];
+const CHAT_MAX = 120;
+const isWord = (s) => /^[A-Za-zÄÖÜäöü]/.test(s);
+
+const ICON_CHAT =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h16v10H9.5L5 19.5v-4H4z"/></svg>';
+
+/*
+ * ctx: {
+ *   screen: Element des Spielbildschirms (für Zeitbalken und Uhr),
+ *   send(msg), openSheet(type, title, content, opts), closeSheet(), sheetType(),
+ *   bubble(seat, text, cls)   Sprechblase am Platz zeigen (seat === eigener Platz: bei dir)
+ * }
+ */
+function create(ctx) {
+  const st = { lastChat: -1, unread: 0, chats: [], me: -1, clockKey: '', clockAt: 0, total: 0, mine: false, tick: null };
+  const mk = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+
+  /* ---------- Bedenkzeit ---------- */
+  let bar = null;
+  let pill = null;
+  function ensureClock() {
+    if (bar) return;
+    bar = mk('div', 'tbar');
+    bar.appendChild(mk('i'));
+    bar.hidden = true;
+    pill = mk('div', 'tclock');
+    pill.setAttribute('role', 'timer');
+    pill.hidden = true;
+    ctx.screen.append(bar, pill);
+  }
+  function stopClock() {
+    clearInterval(st.tick);
+    st.tick = null;
+    st.clockKey = '';
+    if (bar) {
+      bar.hidden = true;
+      pill.hidden = true;
+    }
+    for (const t of document.querySelectorAll('.tleft')) t.hidden = true;
+  }
+  function drawClock() {
+    const left = Math.max(0, st.clockAt - Date.now());
+    const frac = st.total ? left / st.total : 0;
+    bar.firstChild.style.transform = `scaleX(${frac.toFixed(3)})`;
+    const sec = Math.ceil(left / 1000);
+    const warn = sec <= 3;
+    bar.classList.toggle('warn', warn);
+    bar.classList.toggle('mine', st.mine);
+    /* Sekunden im Spiel selbst (Platzhalter .tleft), sonst als schwebende Uhr */
+    for (const t of document.querySelectorAll('.tleft')) {
+      t.textContent = st.mine ? sec + ' s' : '';
+      t.hidden = !st.mine;
+      t.classList.toggle('warn', warn);
+    }
+    pill.hidden = !st.mine || ctx.pill === false;
+    pill.classList.toggle('warn', warn);
+    pill.textContent = sec + ' s';
+    pill.setAttribute('aria-label', 'Noch ' + sec + ' s');
+    if (!left) clearInterval(st.tick);
+  }
+  function setClock(clock, me) {
+    if (!clock || !clock.total) return stopClock();
+    ensureClock();
+    const key = String(clock.key);
+    if (key !== st.clockKey) {
+      st.clockKey = key;
+      st.clockAt = Date.now() + Math.max(0, clock.left);
+      st.total = clock.total;
+    }
+    st.mine = (clock.seats || []).indexOf(me) >= 0;
+    bar.hidden = false;
+    drawClock();
+    clearInterval(st.tick);
+    st.tick = setInterval(drawClock, 200);
+  }
+
+  /* ---------- Chat ---------- */
+  function badge() {
+    for (const b of document.querySelectorAll('.chatbtn')) {
+      b.dataset.n = st.unread ? String(Math.min(9, st.unread)) : '';
+    }
+  }
+  function chatList() {
+    const ul = mk('ul', 'chatlist');
+    if (!st.chats.length) {
+      const li = mk('li', 'chatempty', 'Noch keine Nachrichten. Schreib was!');
+      ul.appendChild(li);
+      return ul;
+    }
+    for (const c of st.chats) {
+      const li = mk('li', c.you ? 'you' : '');
+      li.appendChild(mk('b', 'chatname', c.you ? 'Du' : c.name));
+      const tx = mk('span', 'chattext', c.text);
+      tx.setAttribute('data-no-i18n', '');
+      li.appendChild(tx);
+      ul.appendChild(li);
+    }
+    return ul;
+  }
+  function openChat() {
+    st.unread = 0;
+    badge();
+    const wrap = mk('div', 'chatwrap');
+    wrap.appendChild(chatList());
+    const foot = mk('form', 'chatform');
+    const inp = mk('input');
+    inp.type = 'text';
+    inp.maxLength = CHAT_MAX;
+    inp.placeholder = 'Nachricht';
+    inp.setAttribute('aria-label', 'Nachricht');
+    inp.autocomplete = 'off';
+    inp.enterKeyHint = 'send';
+    const go = mk('button', 'btn primary', 'Senden');
+    go.type = 'submit';
+    foot.append(inp, go);
+    foot.onsubmit = (ev) => {
+      ev.preventDefault();
+      const text = inp.value.replace(/\s+/g, ' ').trim();
+      if (!text) return;
+      ctx.send({ t: 'chat', text });
+      inp.value = '';
+      inp.focus();
+    };
+    ctx.openSheet('chat', 'Chat', wrap, { footer: foot });
+    const sc = wrap.closest('.scroll');
+    if (sc) sc.scrollTop = sc.scrollHeight;
+  }
+  function refreshChat() {
+    if (ctx.sheetType() !== 'chat') return;
+    const old = document.querySelector('.chatwrap .chatlist');
+    if (!old) return;
+    const sc = old.closest('.scroll');
+    const atEnd = !sc || sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
+    old.replaceWith(chatList());
+    if (sc && atEnd) sc.scrollTop = sc.scrollHeight;
+  }
+  function onChats(chats, inGame) {
+    if (!Array.isArray(chats)) return;
+    const first = st.lastChat < 0;
+    let fresh = false;
+    for (const c of chats) {
+      if (c.id <= st.lastChat) continue;
+      st.lastChat = c.id;
+      st.chats.push(c);
+      fresh = true;
+      if (first || c.age > 8000) continue;
+      if (inGame && c.seat >= 0) ctx.bubble(c.seat, c.text.length > 42 ? c.text.slice(0, 40) + '…' : c.text, 'word chatb');
+      if (!c.you && ctx.sheetType() !== 'chat') st.unread++;
+    }
+    if (st.chats.length > 40) st.chats.splice(0, st.chats.length - 40);
+    if (first) st.lastChat = Math.max(st.lastChat, 0);
+    if (fresh) refreshChat();
+    badge();
+  }
+
+  /* Ein Raum-Stand ist angekommen. room: Sicht des Raums, g: Spielsicht (oder null) */
+  function onView(room, g) {
+    if (!room) {
+      stopClock();
+      return;
+    }
+    onChats(room.chats, !!g);
+    if (g) setClock(g.clock, g.me);
+    else stopClock();
+  }
+
+  function reset() {
+    stopClock();
+    st.lastChat = -1;
+    st.unread = 0;
+    st.chats = [];
+    badge();
+  }
+
+  /* Knopf für den Chat, z. B. neben dem Reaktionsknopf */
+  function chatButtonHTML(cls) {
+    return `<button class="chatbtn ${cls || ''}" type="button" aria-label="Chat öffnen" data-n="${st.unread ? Math.min(9, st.unread) : ''}">${ICON_CHAT}</button>`;
+  }
+
+  /* Einstellung im Warteraum: Bedenkzeit */
+  function turnField(r, seg, el) {
+    const f = el('div', 'field');
+    f.appendChild(el('span', 'label', 'Bedenkzeit pro Zug'));
+    const s = el('div', 'seg');
+    seg(
+      s,
+      TURN_CHOICES.map((v) => ({ value: v, label: v ? v + ' s' : 'Aus' })),
+      r.cfg.turn === undefined ? 10 : r.cfg.turn,
+      (v) => ctx.send({ t: 'cfg', turn: v })
+    );
+    f.append(s, el('span', 'hint', 'Wer länger braucht, für den entscheidet der Computer diesen Zug.'));
+    return f;
+  }
+
+  /* Restzeit für dich (ms), sonst unendlich */
+  function leftMs() {
+    return st.mine && st.clockKey ? Math.max(0, st.clockAt - Date.now()) : Infinity;
+  }
+
+  return { onView, openChat, reset, chatButtonHTML, turnField, stopClock, leftMs };
+}
+
+/* Server- und Leitungsseite: Chatnachricht säubern */
+function cleanChat(s) {
+  return String(s === undefined || s === null ? '' : s)
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, CHAT_MAX);
+}
+
+module.exports = { REACTIONS, TURN_CHOICES, CHAT_MAX, isWord, create, cleanChat, ICON_CHAT };
 
 return module.exports;})(__req);
 __m["engine"]=(function(require){var module={exports:{}};var exports=module.exports;
@@ -3412,7 +3847,8 @@ class GameHost {
    *   seed, rounds (nur für Tests),
    *   speed: Faktor für Wartezeiten (1 = normal),
    *   roundEndTimeout: ms bis zur nächsten Runde, wenn nicht alle bestätigen (0 = warten),
-   *   awayGrace: ms, nach denen ein Bot für einen abwesenden Menschen zieht (0 = nie)
+   *   awayGrace: ms, nach denen ein Bot für einen abwesenden Menschen zieht (0 = nie),
+   *   turnLimit: Bedenkzeit in ms; danach entscheidet ein Bot diesen einen Zug (0 = keine)
    * }
    * hooks: { onChange(host), setTimeout, clearTimeout, random }
    */
@@ -3428,6 +3864,8 @@ class GameHost {
     this.fresh = false;
     this.timer = null;
     this.dead = false;
+    this.dl = null;
+    this.clockInfo = null;
   }
 
   static restore(snap, hooks) {
@@ -3523,6 +3961,7 @@ class GameHost {
       pm1: G.pm1,
       dealerPicks: !!G.dealerPicks,
       trickNo: G.trickNo,
+      clock: this.clock(),
       seats: this.cfg.seats.map((s, i) => ({
         name: s.name,
         kind: s.kind,
@@ -3578,8 +4017,35 @@ class GameHost {
     );
   }
 
+  /* Fingerabdruck des Spielstands: ändert sich mit jedem Zug, nicht mit Verbindungswechseln */
+  _fp() {
+    const s = JSON.stringify(this.G);
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36);
+  }
+
+  /* Bedenkzeit: Wer zu lange braucht, für den entscheidet der Computer diesen einen Zug */
+  _turnTimer(seats, key, fn) {
+    const lim = this.cfg.turnLimit || 0;
+    if (!lim) return false;
+    const now = (this.hooks.now || Date.now)();
+    if (!this.dl || this.dl.key !== key) this.dl = { key, at: now + lim };
+    this.clockInfo = { key, seats, total: lim, at: this.dl.at };
+    const sp = this.cfg.speed === undefined ? 1 : this.cfg.speed;
+    this._later(fn, Math.max(0, this.dl.at - now) / (sp || 1));
+    return true;
+  }
+
+  clock() {
+    if (!this.clockInfo) return null;
+    const now = (this.hooks.now || Date.now)();
+    return { key: this.clockInfo.key, seats: this.clockInfo.seats.slice(), total: this.clockInfo.total, left: Math.max(0, this.clockInfo.at - now) };
+  }
+
   _plan() {
     this._clear();
+    this.clockInfo = null;
     if (this.dead) return;
     const G = this.G;
     if (G.phase === 'bid' && G.hiddenBids) {
@@ -3594,7 +4060,12 @@ class GameHost {
       }
       const sp = this.cfg.speed === undefined ? 1 : this.cfg.speed;
       if (botSeat >= 0) this._later(() => this._botAct(botSeat), DELAY.botBid * 0.6 + (this.fresh ? DELAY.deal : 0));
-      else if (awaySeat >= 0 && this.cfg.awayGrace) this._later(() => this._botAct(awaySeat), this.cfg.awayGrace / (sp || 1));
+      else {
+        const open = [];
+        for (let i = 0; i < G.n; i++) if (G.bids[i] === null && this.isHuman(i) && !this.auto[i]) open.push(i);
+        if (open.length && this._turnTimer(open, 'hb' + G.round, () => this._botAct(open[0]))) return;
+        if (awaySeat >= 0 && this.cfg.awayGrace) this._later(() => this._botAct(awaySeat), this.cfg.awayGrace / (sp || 1));
+      }
       return;
     }
     if (G.phase === 'trump' || G.phase === 'bid' || G.phase === 'play') {
@@ -3603,6 +4074,8 @@ class GameHost {
       if (bot) {
         const base = G.phase === 'play' ? DELAY.botPlay : G.phase === 'bid' ? DELAY.botBid : DELAY.botTrump;
         this._later(() => this._botAct(seat), base + (this.fresh ? DELAY.deal : 0));
+      } else if (this._turnTimer([seat], this._fp() + seat, () => this._botAct(seat))) {
+        /* Bedenkzeit läuft */
       } else if (this.away[seat] && this.cfg.awayGrace) {
         const sp = this.cfg.speed === undefined ? 1 : this.cfg.speed;
         this._later(() => this._botAct(seat), this.cfg.awayGrace / (sp || 1));
@@ -3670,10 +4143,11 @@ __m["room"]=(function(require){var module={exports:{}};var exports=module.export
  */
 const { GameHost } = require('./host.js');
 const B = require('./bots.js');
+const SO = require('./social.js');
 
 const BOT_NAMES = ['Mira', 'Ignaz', 'Thekla', 'Balduin', 'Fenja', 'Kasimir', 'Ottilie', 'Leopold'];
 const MAX_PLAYERS = 6;
-const REACTION_COUNT = 8;
+const REACTION_COUNT = SO.REACTIONS.length;
 
 function cleanName(s) {
   const t = String(s === undefined || s === null ? '' : s)
@@ -3693,7 +4167,7 @@ class Room {
     /* Stellvertretung: Spieler am leitenden Gerät. Darf handeln, solange der Eröffner nicht erreichbar ist. */
     this.deputy = null;
     /* open: Der Tisch steht in der Liste „Offene Tische“, solange Plätze frei sind. */
-    this.cfg = { size: 4, level: 'geselle', pm1: false, dealerPicks: false, short: false, hiddenBids: false, open: true };
+    this.cfg = { size: 4, level: 'geselle', pm1: false, dealerPicks: false, short: false, hiddenBids: false, open: true, turn: 10 };
     /* Zählung über alle Räume: laufende Nummer dieser Partie im Raum, schon gemeldet, Nummer über alle Partien */
     this.gameNo = 0;
     this.counted = 0;
@@ -3702,6 +4176,10 @@ class Room {
     this.reacts = [];
     this.reactSeq = 0;
     this.lastReact = {};
+    /* Chat: die letzten Nachrichten, auch für später Dazukommende */
+    this.chats = [];
+    this.chatSeq = 0;
+    this.lastChat = {};
     this.phase = 'lobby';
     this.host = null;
     this.seatOf = {};
@@ -3719,6 +4197,9 @@ class Room {
     r.seatOf = snap.seatOf || {};
     r.v = (snap.v || 0) + 1;
     r.reactSeq = snap.reactSeq || 0;
+    r.chats = snap.chats || [];
+    r.chatSeq = snap.chatSeq || 0;
+    if (r.cfg.turn === undefined) r.cfg.turn = 10;
     if (r.cfg.open === undefined) r.cfg.open = true;
     r.gameNo = snap.gameNo || 0;
     r.counted = snap.counted || 0;
@@ -3740,6 +4221,8 @@ class Room {
       seatOf: this.seatOf,
       v: this.v,
       reactSeq: this.reactSeq,
+      chats: this.chats,
+      chatSeq: this.chatSeq,
       gameNo: this.gameNo,
       counted: this.counted,
       nr: this.nr,
@@ -3922,6 +4405,7 @@ class Room {
       if (typeof msg.short === 'boolean') this.cfg.short = msg.short;
       if (typeof msg.hiddenBids === 'boolean') this.cfg.hiddenBids = msg.hiddenBids;
       if (typeof msg.open === 'boolean') this.cfg.open = msg.open;
+      if (SO.TURN_CHOICES.indexOf(msg.turn) >= 0) this.cfg.turn = msg.turn;
       if (this.cfg.hiddenBids) this.cfg.pm1 = false;
       this._changed();
       return { ok: true };
@@ -3952,6 +4436,18 @@ class Room {
       if (!this.host || !Number.isInteger(msg.seat) || msg.seat < 0 || msg.seat >= this.host.G.n) return { error: 'Unbekannter Platz' };
       if (!this.host.isHuman(msg.seat)) return { error: 'Dort sitzt schon ein Computer.' };
       this.host.setAuto(msg.seat, !!msg.on);
+      return { ok: true };
+    }
+    if (t === 'chat') {
+      const text = SO.cleanChat(msg.text);
+      if (!text) return { error: 'Die Nachricht ist leer.' };
+      const now = Date.now();
+      if (now - (this.lastChat[pid] || 0) < 1000) return { error: 'Nicht so schnell.' };
+      this.lastChat[pid] = now;
+      const seat = this.seatOf[pid];
+      this.chats.push({ id: ++this.chatSeq, pid, seat: this.host && seat !== undefined ? seat : -1, name: p.name, text, at: now });
+      if (this.chats.length > 30) this.chats.shift();
+      this._changed();
       return { ok: true };
     }
     if (t === 'react') {
@@ -4002,7 +4498,7 @@ class Room {
       if (s.pid) this.seatOf[s.pid] = i;
     });
     const cfg = Object.assign(
-      { seats, pm1: this.cfg.pm1, dealerPicks: !!this.cfg.dealerPicks, short: !!this.cfg.short, hiddenBids: !!this.cfg.hiddenBids, roundEndTimeout: 30000, awayGrace: 90000 },
+      { seats, pm1: this.cfg.pm1, dealerPicks: !!this.cfg.dealerPicks, short: !!this.cfg.short, hiddenBids: !!this.cfg.hiddenBids, roundEndTimeout: 30000, awayGrace: 90000, turnLimit: (this.cfg.turn || 0) * 1000 },
       this.testCfg || {}
     );
     this.host = new GameHost(cfg, this._hostHooks());
@@ -4072,6 +4568,7 @@ class Room {
       code: this.code,
       phase: this.phase,
       reacts: this.reacts.map((r) => ({ id: r.id, seat: r.seat, k: r.k, age: now - r.at })),
+      chats: this.chats.map((c) => ({ id: c.id, seat: this.phase === 'game' ? c.seat : -1, name: c.name, text: c.text, age: now - c.at, you: c.pid === pid })),
       owner: this._boss(pid),
       players: this.players.map((p) => ({ name: p.name, owner: p.pid === this.owner, boss: this._boss(p.pid), online: p.online, you: p.pid === pid })),
       cfg: this.cfg,
@@ -7140,7 +7637,7 @@ function relayName(code) {
 }
 
 function toUI(v) {
-  return { room: { v: v.v, code: v.code, phase: v.phase, owner: v.owner, players: v.players, cfg: v.cfg, nr: v.nr || 0, reacts: v.reacts || [] }, game: v.game };
+  return { room: { v: v.v, code: v.code, phase: v.phase, owner: v.owner, players: v.players, cfg: v.cfg, nr: v.nr || 0, reacts: v.reacts || [], chats: v.chats || [] }, game: v.game };
 }
 
 /*
@@ -8083,8 +8580,10 @@ const LANG = require('./lang.js');
 const QR = require('../vendor/qrcode.js');
 
 const APP = 'Zauberstich';
-const VERSION = '1.5';
-const REACTIONS = ['😂', '👏', '😱', '🙈', '😤', '🔥', 'Autsch', 'Danke'];
+const VERSION = '1.6';
+const SO = require('../shared/social.js');
+const REACTIONS = SO.REACTIONS;
+let social = null;
 /* Angaben für Impressum und Datenschutz, beim Bauen aus legal.json eingesetzt */
 const LEGAL = {"name":"Sebastian Straub","street":"Enzianweg 1","city":"89269 Vöhringen","email":"seba.straub99@gmail.com","phone":""};
 const LEVELS = [
@@ -8326,6 +8825,7 @@ function leaveSession(leaveRoom) {
   S.panelKey = '';
   S.seatKey = '';
   $('rxPal').hidden = true;
+  if (social) social.reset();
   handEls.clear();
   $('hand').innerHTML = '';
   $('trick').innerHTML = '';
@@ -8353,6 +8853,8 @@ function onView(v) {
   S.prev = S.game;
   S.game = v.game;
   S.room = v.room;
+  /* nach dem Zeichnen: Chat-Sprechblasen und Bedenkzeit */
+  if (social) Promise.resolve().then(() => social.onView(v.room, v.game));
   if (S.room && S.session && S.session.kind !== 'solo') {
     const m = store.get('zs.mp', null);
     if (m && Date.now() - m.at > 20000) {
@@ -8934,6 +9436,7 @@ function renderLobby() {
     );
     f3.appendChild(s3);
     body.appendChild(f3);
+    body.appendChild(social.turnField(r, seg, el));
     body.appendChild(switchRow('Verdeckte Ansage', 'Alle wählen gleichzeitig und geheim. Aufgedeckt wird, wenn jeder angesagt hat.', !!r.cfg.hiddenBids, (v) => S.session.send({ t: 'cfg', hiddenBids: v })));
     const sw = el('button', 'switch');
     sw.setAttribute('role', 'switch');
@@ -8958,6 +9461,7 @@ function renderLobby() {
     if (r.cfg.pm1) cfgParts.push('Variante Plus/Minus 1');
     if (r.cfg.dealerPicks) cfgParts.push('Geber wählt den Trumpf bei aufgedecktem Zauberer');
     if (r.cfg.open === false) cfgParts.push('privater Tisch');
+    cfgParts.push(r.cfg.turn ? `Bedenkzeit ${r.cfg.turn} s` : 'ohne Bedenkzeit');
     const cfgP = el('p', 'hint');
     cfgP.innerHTML = cfgParts.map((x) => '<span>' + x + '</span>').join(', ') + '.';
     body.appendChild(cfgP);
@@ -9230,8 +9734,14 @@ function renderSeats(g, p, G) {
 function showReaction(g, seat, k) {
   const label = REACTIONS[k];
   if (!label) return;
-  const word = /^[A-Za-zÄÖÜäöü]/.test(label);
-  const b = el('span', 'bubble ' + (word ? 'word' : 'emo'), label);
+  showBubble(g, seat, label, SO.isWord(label) ? 'word' : 'emo');
+}
+
+/* Sprechblase am Platz: Reaktion oder Chatnachricht */
+function showBubble(g, seat, label, cls) {
+  if (!g) return;
+  const b = el('span', 'bubble ' + cls, label);
+  if (/chatb/.test(cls)) b.setAttribute('data-no-i18n', '');
   let host;
   if (seat === g.me) {
     host = $('table');
@@ -9240,7 +9750,7 @@ function showReaction(g, seat, k) {
   if (!host) return;
   for (const old of Array.from(host.children)) if (old.classList.contains('emo') || old.classList.contains('word')) old.remove();
   host.appendChild(b);
-  setTimeout(() => b.remove(), 2900);
+  setTimeout(() => b.remove(), /chatb/.test(cls) ? 4500 : 2900);
 }
 
 function toggleReactions(force) {
@@ -9252,7 +9762,7 @@ function toggleReactions(force) {
   }
   if (!pal.firstChild) {
     REACTIONS.forEach((label, k) => {
-      const b = el('button', /^[A-Za-zÄÖÜäöü]/.test(label) ? '' : 'emo', label);
+      const b = el('button', SO.isWord(label) ? 'word' : 'emo', label);
       b.type = 'button';
       b.onclick = () => {
         pal.hidden = true;
@@ -9371,10 +9881,11 @@ function renderMeBar(g) {
   bar.classList.toggle('turn', !!mine);
   const html =
     `<span class="st">${esc(statusText(g))}</span>` +
+    (S.room && mine ? '<span class="tleft" hidden></span>' : '') +
     (g.dealer === g.me ? '<span class="badge gb" title="Geber">' + I18N.t('G') + '</span>' : '') +
     `<span class="tally">${tallyHTML(me.bid, me.tricks, false, 7)}</span>` +
     `<span class="pts">${me.score}</span>` +
-    (S.room ? `<button class="rx" type="button" aria-label="Reaktion senden">${ICON.smile}</button>` : '');
+    (S.room ? social.chatButtonHTML('rx') + `<button class="rx" type="button" aria-label="Reaktion senden">${ICON.smile}</button>` : '');
   if (bar._k !== html) {
     bar.innerHTML = html;
     bar._k = html;
@@ -9919,7 +10430,17 @@ function init() {
   $('hImp').hidden = $('hDs').hidden = !hasLegal();
   $('hImp').onclick = () => openImpressum();
   $('hDs').onclick = () => openPrivacy();
+  social = SO.create({
+    screen: $('game'),
+    send: (m) => act(m),
+    pill: false,
+    openSheet,
+    closeSheet,
+    sheetType: () => (S.sheet ? S.sheet.type : ''),
+    bubble: (seat, text, cls) => showBubble(S.game, seat, text, cls),
+  });
   $('mebar').addEventListener('click', (ev) => {
+    if (ev.target.closest('.chatbtn')) return social.openChat();
     if (ev.target.closest('.rx')) toggleReactions();
   });
   document.addEventListener('click', (ev) => {
