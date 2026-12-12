@@ -1932,6 +1932,10 @@ button.qr {
 .sheet.overhand .sheetbody {
   padding-bottom: 16px;
 }
+.ttag.muc {
+  background: #1f7fd1;
+  color: #fff;
+}
 
 </style>
 </head>
@@ -1970,6 +1974,11 @@ button.qr {
       <span class="label" id="sLevelL">Stärke der Computergegner</span>
       <div class="seg" id="sLevel" role="group" aria-labelledby="sLevelL"></div>
       <span class="hint" id="sLevelHint"></span>
+    </div>
+    <div class="field">
+      <span class="label" id="sEditionL">Ausgabe</span>
+      <div class="seg" id="sEdition" role="group" aria-labelledby="sEditionL"></div>
+      <span class="hint" id="sEditionHint"></span>
     </div>
     <div class="grow"></div>
     <div class="stickyfoot"><button class="btn primary" id="sStart">Partie starten</button></div>
@@ -2559,6 +2568,8 @@ module.exports = Object.assign({}, require('./lang-common.js'), {
   '{0} hat nichts zum Bezahlen.': ['{0} has nothing to pay with.', '{0} n’a rien pour payer.'],
   'Du zahlst {0} {1}.': ['You pay {0} {1}.', 'Tu paies {1} à {0}.'],
   '{0} zahlt {1} {2}.': ['{0} pays {1} {2}.', '{0} paie {2} à {1}.'],
+  'Du zahlst {0} {1} Mio.': ['You pay {0} {1}M.', 'Tu paies {1} M à {0}.'],
+  '{0} zahlt {1} {2} Mio.': ['{0} pays {1} {2}M.', '{0} paie {2} M à {1}.'],
   'Du zahlst {0} {1}, auch mit Straßen.': ['You pay {0} {1}, streets included.', 'Tu paies {1} à {0}, rues comprises.'],
   '{0} zahlt {1} {2}, auch mit Straßen.': ['{0} pays {1} {2}, streets included.', '{0} paie {2} à {1}, rues comprises.'],
   'Du nimmst {0} {1} weg.': ['You take {1} from {0}.', 'Tu prends {1} à {0}.'],
@@ -2876,6 +2887,48 @@ module.exports = Object.assign({}, require('./lang-common.js'), {
   'Du tauschst mit {0}: {1} gegen {2}.': ['You swap with {0}: {1} for {2}.', 'Tu échanges avec {0} : {1} contre {2}.'],
   '{0} tauscht mit {1}: {2} gegen {3}.': ['{0} swaps with {1}: {2} for {3}.', '{0} échange avec {1} : {2} contre {3}.'],
   'Deine Bank: {0}': ['Your bank: {0}', 'Ta banque : {0}'],
+  /* München Edition: Orts- und Straßennamen bleiben deutsch */
+  'Giesing': ['Giesing', 'Giesing'],
+  'Sendling': ['Sendling', 'Sendling'],
+  'Haidhausen': ['Haidhausen', 'Haidhausen'],
+  'Glockenbach': ['Glockenbach', 'Glockenbach'],
+  'Schwabing': ['Schwabing', 'Schwabing'],
+  'Maxvorstadt': ['Maxvorstadt', 'Maxvorstadt'],
+  'Bogenhausen': ['Bogenhausen', 'Bogenhausen'],
+  'Grünwalder Straße': ['Grünwalder Straße', 'Grünwalder Straße'],
+  'Candidplatz': ['Candidplatz', 'Candidplatz'],
+  'Lindwurmstraße': ['Lindwurmstraße', 'Lindwurmstraße'],
+  'Am Harras': ['Am Harras', 'Am Harras'],
+  'Plinganserstraße': ['Plinganserstraße', 'Plinganserstraße'],
+  'Wiener Platz': ['Wiener Platz', 'Wiener Platz'],
+  'Pariser Platz': ['Pariser Platz', 'Pariser Platz'],
+  'Orleansplatz': ['Orleansplatz', 'Orleansplatz'],
+  'Gärtnerplatz': ['Gärtnerplatz', 'Gärtnerplatz'],
+  'Müllerstraße': ['Müllerstraße', 'Müllerstraße'],
+  'Hans-Sachs-Straße': ['Hans-Sachs-Straße', 'Hans-Sachs-Straße'],
+  'Leopoldstraße': ['Leopoldstraße', 'Leopoldstraße'],
+  'Münchner Freiheit': ['Münchner Freiheit', 'Münchner Freiheit'],
+  'Feilitzschstraße': ['Feilitzschstraße', 'Feilitzschstraße'],
+  'Türkenstraße': ['Türkenstraße', 'Türkenstraße'],
+  'Amalienstraße': ['Amalienstraße', 'Amalienstraße'],
+  'Königsplatz': ['Königsplatz', 'Königsplatz'],
+  'Möhlstraße': ['Möhlstraße', 'Möhlstraße'],
+  'Herkomerplatz': ['Herkomerplatz', 'Herkomerplatz'],
+  'Ismaninger Straße': ['Ismaninger Straße', 'Ismaninger Straße'],
+  'Maximilianstraße': ['Maximilianstraße', 'Maximilianstraße'],
+  'Marienplatz': ['Marienplatz', 'Marienplatz'],
+  'Pasing': ['Pasing', 'Pasing'],
+  'Stachus': ['Stachus', 'Stachus'],
+  'Hauptbahnhof': ['Central Station', 'Gare centrale'],
+  'Kraftwerk Süd': ['South Power Plant', 'Centrale Sud'],
+  'Isarwerke': ['Isar Waterworks', 'Usines de l’Isar'],
+  'MÜNCHEN': ['MUNICH', 'MUNICH'],
+  'München': ['Munich', 'Munich'],
+  'München Edition': ['Munich Edition', 'Édition Munich'],
+  'Ausgabe': ['Edition', 'Édition'],
+  'Klassisch': ['Classic', 'Classique'],
+  'Ausgedachte Viertel vom Hafen bis zum Seeblick.': ['Made-up districts from the Harbour to Lakeview.', 'Des quartiers imaginaires, du Port à Vue-sur-Lac.'],
+  'Echte Münchner Viertel und Straßen, von Giesing bis zum Marienplatz. Regeln wie immer.': ['Real Munich districts and streets, from Giesing to Marienplatz. Same rules as always.', 'De vrais quartiers et rues de Munich, de Giesing à Marienplatz. Règles inchangées.'],
 });
 
 return module.exports;})(__req);
@@ -3154,6 +3207,29 @@ const SET = {
   werk: { name: 'Stadtwerke', n: 2, rent: [1, 2], value: 2, streets: ['Kraftwerk', 'Wasserwerk'] },
 };
 const NO_BUILD = { bahn: true, werk: true };
+
+/* ---------- Ausgaben: nur andere Namen, gleiche Regeln ---------- */
+const EDITIONS = {
+  kiez: { name: 'Klassisch' },
+  muenchen: {
+    name: 'München',
+    sets: {
+      braun: { name: 'Giesing', streets: ['Grünwalder Straße', 'Candidplatz'] },
+      hellblau: { name: 'Sendling', streets: ['Lindwurmstraße', 'Am Harras', 'Plinganserstraße'] },
+      pink: { name: 'Haidhausen', streets: ['Wiener Platz', 'Pariser Platz', 'Orleansplatz'] },
+      orange: { name: 'Glockenbach', streets: ['Gärtnerplatz', 'Müllerstraße', 'Hans-Sachs-Straße'] },
+      rot: { name: 'Schwabing', streets: ['Leopoldstraße', 'Münchner Freiheit', 'Feilitzschstraße'] },
+      gelb: { name: 'Maxvorstadt', streets: ['Türkenstraße', 'Amalienstraße', 'Königsplatz'] },
+      gruen: { name: 'Bogenhausen', streets: ['Möhlstraße', 'Herkomerplatz', 'Ismaninger Straße'] },
+      dunkelblau: { name: 'Altstadt', streets: ['Maximilianstraße', 'Marienplatz'] },
+      bahn: { name: 'Bahnhöfe', streets: ['Hauptbahnhof', 'Ostbahnhof', 'Pasing', 'Stachus'] },
+      werk: { name: 'Stadtwerke', streets: ['Kraftwerk Süd', 'Isarwerke'] },
+    },
+  },
+};
+const BASE_NAMES = {};
+for (const c of COLORS) BASE_NAMES[c] = { name: SET[c].name, streets: SET[c].streets.slice() };
+let EDITION = 'kiez';
 const HOUSE_RENT = 3;
 const HOTEL_RENT = 4;
 const HAND_LIMIT = 7;
@@ -3189,7 +3265,7 @@ function buildDeck() {
     [10, 1],
   ])
     add({ kind: 'money', value: v }, k);
-  for (const c of COLORS) for (const s of SET[c].streets) add({ kind: 'prop', color: c, value: SET[c].value, name: s });
+  for (const c of COLORS) SET[c].streets.forEach((s, si) => add({ kind: 'prop', color: c, value: SET[c].value, name: s, si }));
   for (const [a, b, v, k] of [
     ['dunkelblau', 'gruen', 4, 1],
     ['gruen', 'bahn', 4, 1],
@@ -3227,6 +3303,21 @@ function buildDeck() {
 }
 
 const CARDS = buildDeck();
+
+/* Stellt die Namen auf eine Ausgabe um (für die Anzeige; die Regeln bleiben gleich). */
+function setEdition(key) {
+  if (!Object.prototype.hasOwnProperty.call(EDITIONS, key)) key = 'kiez';
+  const ed = EDITIONS[key];
+  for (const c of COLORS) {
+    const src = (ed.sets && ed.sets[c]) || BASE_NAMES[c];
+    SET[c].name = src.name;
+    SET[c].streets = src.streets.slice();
+  }
+  for (const card of CARDS) if (card.kind === 'prop') card.name = SET[card.color].streets[card.si];
+  EDITION = key;
+  return key;
+}
+const edition = () => EDITION;
 const DECK_SIZE = CARDS.length; /* 106 */
 const card = (id) => CARDS[id];
 const isProp = (id) => CARDS[id].kind === 'prop' || CARDS[id].kind === 'wild';
@@ -3336,6 +3427,7 @@ function newGame(opts) {
     winner: -1,
     log: [],
     seq: 0,
+    edition: Object.prototype.hasOwnProperty.call(EDITIONS, opts.edition) ? opts.edition : 'kiez',
   };
   for (let p = 0; p < n; p++) {
     G.hands.push([]);
@@ -3888,6 +3980,7 @@ function publicState(G, seat) {
     plays: G.plays,
     phase: G.phase,
     winner: G.winner,
+    edition: G.edition || 'kiez',
     waiting: waiting(G),
     drawCount: G.draw.length,
     discardTop: G.discard.length ? G.discard[G.discard.length - 1] : -1,
@@ -3923,6 +4016,9 @@ module.exports = {
   shuffle,
   COLORS,
   SET,
+  EDITIONS,
+  setEdition,
+  edition,
   NO_BUILD,
   ACTIONS,
   CARDS,
@@ -4285,7 +4381,7 @@ class GameHost {
     this.hooks = hooks || {};
     const n = cfg.seats.length;
     const rnd = this.hooks.random || Math.random;
-    this.G = E.newGame({ n, seed: cfg.seed, first: cfg.first === undefined ? Math.floor(rnd() * n) : cfg.first });
+    this.G = E.newGame({ n, seed: cfg.seed, edition: cfg.edition, first: cfg.first === undefined ? Math.floor(rnd() * n) : cfg.first });
     this.auto = new Array(n).fill(false);
     this.away = new Array(n).fill(false);
     this.v = 0;
@@ -4504,7 +4600,7 @@ class Room {
     /* Stellvertretung: Spieler am leitenden Gerät. Darf handeln, solange der Eröffner nicht erreichbar ist. */
     this.deputy = null;
     /* open: Der Tisch steht in der Liste „Offene Tische“, solange Plätze frei sind. */
-    this.cfg = { size: 4, level: 'gerissen', open: true, turn: 10 };
+    this.cfg = { size: 4, level: 'gerissen', open: true, turn: 10, edition: 'kiez' };
     /* Zählung über alle Räume: laufende Nummer dieser Partie im Raum, schon gemeldet, Nummer über alle Partien */
     this.gameNo = 0;
     this.counted = 0;
@@ -4537,6 +4633,7 @@ class Room {
     r.chats = snap.chats || [];
     r.chatSeq = snap.chatSeq || 0;
     if (r.cfg.turn === undefined) r.cfg.turn = 10;
+    if (!r.cfg.edition) r.cfg.edition = 'kiez';
     if (r.cfg.open === undefined) r.cfg.open = true;
     r.gameNo = snap.gameNo || 0;
     r.counted = snap.counted || 0;
@@ -4739,6 +4836,7 @@ class Room {
       if (typeof msg.level === 'string' && B.LEVELS[msg.level]) this.cfg.level = msg.level;
       if (typeof msg.open === 'boolean') this.cfg.open = msg.open;
       if (SO.TURN_CHOICES.indexOf(msg.turn) >= 0) this.cfg.turn = msg.turn;
+      if (typeof msg.edition === 'string' && E.EDITIONS[msg.edition]) this.cfg.edition = msg.edition;
       this._changed();
       return { ok: true };
     }
@@ -4831,7 +4929,7 @@ class Room {
     seats.forEach((s, i) => {
       if (s.pid) this.seatOf[s.pid] = i;
     });
-    const cfg = Object.assign({ seats, awayGrace: 90000, turnLimit: (this.cfg.turn || 0) * 1000 }, this.testCfg || {});
+    const cfg = Object.assign({ seats, edition: this.cfg.edition || 'kiez', awayGrace: 90000, turnLimit: (this.cfg.turn || 0) * 1000 }, this.testCfg || {});
     this.host = new GameHost(cfg, this._hostHooks());
     for (const p of this.players) if (!p.online) this.host.away[this.seatOf[p.pid]] = true;
     this.phase = 'game';
@@ -4858,7 +4956,7 @@ class Room {
    */
   listing() {
     if (!this.cfg.open || !this.players.length) return null;
-    const base = { code: this.code, level: this.cfg.level };
+    const base = { code: this.code, level: this.cfg.level, ed: this.cfg.edition || 'kiez' };
     if (this.phase === 'lobby') {
       const ow = this._player(this.owner);
       const names = (ow ? [ow] : []).concat(this.players.filter((p) => p !== ow)).map((p) => p.name);
@@ -5105,10 +5203,22 @@ function cardSVG(id) {
 }
 
 function backSVG() {
+  if (E.edition() === 'muenchen') return backMuc();
   let s = '';
   for (let i = 0; i < 6; i++) s += `<rect x="${12 + i * 3}" y="${16 + i * 3}" width="${76 - i * 6}" height="${108 - i * 6}" rx="5" fill="none" stroke="${SIGNAL}" stroke-opacity="${0.18 + i * 0.05}" stroke-width="1"/>`;
   s += `<text x="50" y="80" text-anchor="middle" font-family="${FONT}" font-weight="800" font-size="30" fill="${SIGNAL}">KK</text>`;
   return wrap(s, INK);
+}
+
+/* München: weiß-blaue Rauten, in der Mitte das Schild */
+const MUC_BLUE = '#1F7FD1';
+function backMuc() {
+  let s = `<defs><pattern id="mucp" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="translate(50 70) skewX(-38) rotate(45) scale(1 1)"><rect width="11" height="11" fill="#fff"/><rect width="5.5" height="5.5" fill="${MUC_BLUE}"/><rect x="5.5" y="5.5" width="5.5" height="5.5" fill="${MUC_BLUE}"/></pattern></defs>`;
+  s += `<rect x="7" y="7" width="86" height="126" rx="5" fill="url(#mucp)"/>`;
+  s += `<rect x="17" y="49" width="66" height="42" rx="6" fill="${INK}"/>`;
+  s += `<text x="50" y="76" text-anchor="middle" font-family="${FONT}" font-weight="800" font-size="24" fill="${SIGNAL}">KK</text>`;
+  s += `<text x="50" y="86.5" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="7.5" letter-spacing="1.6" fill="#fff">MÜNCHEN</text>`;
+  return wrap(s, '#fff');
 }
 
 /* Kurzer Name einer Karte für Texte */
@@ -7997,6 +8107,7 @@ class TableWatch {
         sets: game && Array.isArray(t.sets) ? t.names.map((_, i) => (Number.isInteger(t.sets[i]) ? t.sets[i] : 0)) : [],
         over: game && !!t.over,
         level: typeof t.level === 'string' ? t.level : '',
+        ed: t.ed === 'muenchen' ? 'muenchen' : 'kiez',
         at: t.at,
       };
     }
@@ -8015,7 +8126,7 @@ class TableWatch {
   _emit() {
     if (this.closed) return;
     const list = this.list();
-    const sig = JSON.stringify(list.map((t) => [t.code, t.phase, t.names, t.take, t.size, t.sets, t.over, t.level]));
+    const sig = JSON.stringify(list.map((t) => [t.code, t.phase, t.names, t.take, t.size, t.sets, t.over, t.level, t.ed]));
     if (sig === this.last) return;
     this.last = sig;
     this.onList(list);
@@ -8849,7 +8960,7 @@ const LANG = require('./lang.js');
 const QR = require('../vendor/qrcode.js');
 
 const APP = 'Kiezkönig';
-const VERSION = '1.5';
+const VERSION = '1.6';
 const SO = require('../shared/social.js');
 const REACTIONS = SO.REACTIONS;
 let social = null;
@@ -8913,7 +9024,12 @@ const store = {
   },
 };
 
-const settings = Object.assign({ name: '', players: 4, level: 'gerissen', fast: false }, store.get('kk.set', {}));
+const settings = Object.assign({ name: '', players: 4, level: 'gerissen', fast: false, edition: 'kiez' }, store.get('kk.set', {}));
+const EDITION_ITEMS = [
+  { value: 'kiez', label: 'Klassisch' },
+  { value: 'muenchen', label: 'München Edition' },
+];
+const EDITION_HINT = { kiez: 'Ausgedachte Viertel vom Hafen bis zum Seeblick.', muenchen: 'Echte Münchner Viertel und Straßen, von Giesing bis zum Marienplatz. Regeln wie immer.' };
 if (!LEVELS.some((l) => l.id === settings.level)) settings.level = 'gerissen';
 const saveSettings = () => store.set('kk.set', settings);
 function myPid() {
@@ -9060,7 +9176,7 @@ function startSolo() {
   leaveSession();
   const names = shuffled(RM.BOT_NAMES).slice(0, settings.players - 1);
   const seats = [{ name: settings.name || 'Du', kind: 'human' }].concat(names.map((nm) => ({ name: nm, kind: 'bot', level: settings.level })));
-  const cfg = { seats, speed: DEV.speed !== undefined ? DEV.speed : settings.fast ? 0.55 : 1, seed: DEV.seed };
+  const cfg = { seats, edition: settings.edition, speed: DEV.speed !== undefined ? DEV.speed : settings.fast ? 0.55 : 1, seed: DEV.seed };
   S.session = new SoloSession({ cfg });
   S.session.start();
   keepAwake();
@@ -9130,6 +9246,12 @@ function onView(v) {
   S.prev = S.game;
   S.game = v.game;
   S.room = v.room;
+  /* Ausgabe der Partie: Namen umstellen und alles neu zeichnen */
+  if (S.game && (S.game.edition || 'kiez') !== E.edition()) {
+    E.setEdition(S.game.edition || 'kiez');
+    for (const n of document.querySelectorAll('#game *')) if (n._k) n._k = '';
+    S.promptKey = '';
+  }
   /* nach dem Zeichnen: Chat-Sprechblasen und Bedenkzeit */
   if (social) Promise.resolve().then(() => social.onView(v.room, v.game));
   if (S.room && S.session && S.session.kind !== 'solo') {
@@ -9250,6 +9372,12 @@ function renderSolo() {
     }
   );
   $('sLevelHint').textContent = LEVELS.find((l) => l.id === settings.level).hint;
+  seg($('sEdition'), EDITION_ITEMS, settings.edition, (v) => {
+    settings.edition = v;
+    saveSettings();
+    renderSolo();
+  });
+  $('sEditionHint').textContent = EDITION_HINT[settings.edition] || '';
 }
 
 /* ---------- Mehrspieler: Eingang und Warteraum ---------- */
@@ -9309,6 +9437,7 @@ function tableTile(t, onJoin) {
   b.type = 'button';
   const head = el('div', 'thead');
   head.appendChild(el('span', 'ttag', t.size + ' Plätze'));
+  if (t.ed === 'muenchen') head.appendChild(el('span', 'ttag muc', 'München'));
   b.appendChild(head);
   const ul = el('ul', 'tseats');
   for (let i = 0; i < t.size; i++) {
@@ -9676,6 +9805,12 @@ function renderLobby() {
     );
     f1.append(s1, el('span', 'hint', 'Freie Plätze übernimmt der Computer.'));
     body.appendChild(f1);
+    const fe = el('div', 'field');
+    fe.appendChild(el('span', 'label', 'Ausgabe'));
+    const se = el('div', 'seg');
+    seg(se, EDITION_ITEMS, r.cfg.edition || 'kiez', (v) => S.session.send({ t: 'cfg', edition: v }));
+    fe.append(se, el('span', 'hint', EDITION_HINT[r.cfg.edition || 'kiez']));
+    body.appendChild(fe);
     body.appendChild(social.turnField(r, seg, el));
     if (r.cfg.size > r.players.length) {
       const f2 = el('div', 'field');
@@ -9699,7 +9834,7 @@ function renderLobby() {
     const ow = r.players.find((p) => p.boss && p.online) || r.players.find((p) => p.owner);
     body.appendChild(el('p', 'lede', `Warte, bis ${ow ? ow.name : 'der Eröffner'} die Partie startet.`));
     const cfgP = el('p', 'hint');
-    cfgP.innerHTML = `<span>${r.cfg.size} Plätze</span>${r.cfg.open === false ? ', <span>privater Tisch</span>' : ''}, <span>${r.cfg.turn ? `Bedenkzeit ${r.cfg.turn} s` : 'ohne Bedenkzeit'}</span>.`;
+    cfgP.innerHTML = `<span>${r.cfg.size} Plätze</span>${r.cfg.edition === 'muenchen' ? ', <span>München Edition</span>' : ''}${r.cfg.open === false ? ', <span>privater Tisch</span>' : ''}, <span>${r.cfg.turn ? `Bedenkzeit ${r.cfg.turn} s` : 'ohne Bedenkzeit'}</span>.`;
     body.appendChild(cfgP);
     body.appendChild(relay);
   }
@@ -9963,7 +10098,7 @@ function eventText(g, e) {
       return `Abgewehrt: ${e.p === g.me ? 'Du bleibst' : N(e.p) + ' bleibt'} verschont.`;
     case 'paid':
       if (!e.cards.length) return `${N(e.p)} ${V(g, e.p, 'hast', 'hat')} nichts zum Bezahlen.`;
-      return `${N(e.p)} ${V(g, e.p, 'zahlst', 'zahlt')} ${e.to === g.me ? 'dir' : N(e.to)} ${mio(e.amount)}${e.cards.some((id) => E.isProp(id)) ? ', auch mit Straßen' : ''}.`;
+      return `${N(e.p)} ${V(g, e.p, 'zahlst', 'zahlt')} ${e.to === g.me ? 'dir' : N(e.to)} ${mio(e.amount)}${e.cards.some((id) => E.isProp(id)) ? ', auch mit Straßen.' : ''}`;
     case 'took':
       return `${N(e.p)} ${V(g, e.p, 'nimmst', 'nimmt')} ${NN(e.from)} ${card(e.c)} weg.`;
     case 'swapped':

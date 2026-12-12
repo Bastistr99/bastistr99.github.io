@@ -1676,6 +1676,187 @@ button.qr {
   color: #fff;
 }
 
+/* ---------- Punkteverlauf am Ende ---------- */
+.sheetbody,
+.zchart {
+  --s0: #257de0;
+  --s1: #f47230;
+  --s2: #00b894;
+  --s3: #f2a600;
+  --s4: #ee7fac;
+  --s5: #008a17;
+}
+.zchart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme='light'])) .sheetbody {
+    --s0: #338ced;
+    --s1: #e76624;
+    --s2: #00a888;
+    --s3: #d28e05;
+    --s4: #e24d8b;
+    --s5: #0aac23;
+  }
+}
+:root[data-theme='dark'] .sheetbody {
+  --s0: #338ced;
+  --s1: #e76624;
+  --s2: #00a888;
+  --s3: #d28e05;
+  --s4: #e24d8b;
+  --s5: #0aac23;
+}
+.zchead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.zchead h3 {
+  margin: 0;
+  font: 800 22px/1 var(--display);
+}
+.zchead .btn {
+  width: auto;
+  min-height: 34px;
+  padding: 0 4px;
+  font-size: 14px;
+}
+.zcplot {
+  position: relative;
+  touch-action: pan-y;
+}
+.zcplot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.zcgrid line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.zcgrid line.zero {
+  stroke: var(--ink2);
+}
+.zchart .tick {
+  fill: var(--ink2);
+  font: 500 11px var(--body);
+  font-variant-numeric: tabular-nums;
+}
+.zl {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.zl.me {
+  stroke-width: 3;
+}
+.zchart .s0 { stroke: var(--s0); background: var(--s0); }
+.zchart .s1 { stroke: var(--s1); background: var(--s1); }
+.zchart .s2 { stroke: var(--s2); background: var(--s2); }
+.zchart .s3 { stroke: var(--s3); background: var(--s3); }
+.zchart .s4 { stroke: var(--s4); background: var(--s4); }
+.zchart .s5 { stroke: var(--s5); background: var(--s5); }
+.zchart circle.dot {
+  fill: var(--surface);
+  stroke-width: 3;
+}
+.zchart .zccross circle.dot {
+  stroke-width: 2.5;
+}
+.zcends .lead {
+  fill: none;
+  stroke: var(--ink2);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.zcends .endl {
+  fill: var(--ink);
+  font: 600 12.5px var(--body);
+}
+.zcends .endl.me {
+  font-weight: 800;
+}
+.zcends .endl .v {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.zccross line {
+  stroke: var(--ink2);
+  stroke-width: 1;
+}
+.zctip {
+  position: absolute;
+  top: 2px;
+  min-width: 150px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: var(--lift);
+  font-size: 13px;
+  pointer-events: none;
+}
+.zctip b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.zctip .tr {
+  display: grid;
+  grid-template-columns: 12px 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.6;
+}
+.zctip .tn {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 90px;
+}
+.zctip .td {
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+.zctip .td.good {
+  color: var(--good);
+}
+.zctip .td.bad {
+  color: var(--bad);
+}
+.zctip .tv {
+  min-width: 30px;
+  text-align: right;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.zchart .key,
+.results .key {
+  display: inline-block;
+  width: 12px;
+  height: 4px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.results .nm .key {
+  width: 14px;
+  margin: 0 8px 4px 0;
+}
+.results .nm .key.s0 { background: var(--s0); }
+.results .nm .key.s1 { background: var(--s1); }
+.results .nm .key.s2 { background: var(--s2); }
+.results .nm .key.s3 { background: var(--s3); }
+.results .nm .key.s4 { background: var(--s4); }
+.results .nm .key.s5 { background: var(--s5); }
+
 </style>
 </head>
 <body>
@@ -2343,6 +2524,10 @@ module.exports = Object.assign({}, require('./lang-common.js'), {
   'Gleich geht es weiter': ['Continuing shortly', 'Ça reprend bientôt'],
   'Endstand ansehen': ['See final score', 'Voir le classement final'],
   'Nächste Runde': ['Next round', 'Manche suivante'],
+  'Punkteverlauf': ['Score history', 'Évolution des points'],
+  'Nochmal abspielen': ['Play again', 'Rejouer'],
+  'Nach Runde {0}': ['After round {0}', 'Après la manche {0}'],
+  'Start': ['Start', 'Départ'],
   'Block ansehen': ['View score sheet', 'Voir la feuille de score'],
   'Runde {0} gewertet': ['Round {0} scored', 'Manche {0} comptée'],
   'Geteilter Sieg für dich': ['Shared win for you', 'Victoire partagée pour toi'],
@@ -8580,7 +8765,7 @@ const LANG = require('./lang.js');
 const QR = require('../vendor/qrcode.js');
 
 const APP = 'Zauberstich';
-const VERSION = '1.6';
+const VERSION = '1.7';
 const SO = require('../shared/social.js');
 const REACTIONS = SO.REACTIONS;
 let social = null;
@@ -10068,6 +10253,188 @@ function openRoundEnd(g) {
   openSheet('round', `Runde ${h.round} gewertet`, resultsList(g, h), { sticky: true, footer: roundFooter(g) });
 }
 
+/* ---------- Punkteverlauf am Ende: eine Linie pro Platz, Farbe folgt dem Platz ---------- */
+const LINE_SLOTS = 6;
+const SVGNS = 'http://www.w3.org/2000/svg';
+function sv(tag, attrs, parent) {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function niceStep(span) {
+  const raw = span / 4;
+  for (const s of [10, 20, 25, 50, 100, 200, 250, 500]) if (raw <= s) return s;
+  return 1000;
+}
+const reduceMotion = () => {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch (e) {
+    return false;
+  }
+};
+
+function scoreChart(g) {
+  const hist = g.history || [];
+  const box = el('div', 'zchart');
+  if (hist.length < 2) return null;
+  const n = g.seats.length;
+  const head = el('div', 'zchead');
+  head.appendChild(el('h3', '', 'Punkteverlauf'));
+  const replay = el('button', 'btn plain small', 'Nochmal abspielen');
+  replay.type = 'button';
+  head.appendChild(replay);
+  box.appendChild(head);
+  const wrap = el('div', 'zcplot');
+  wrap.setAttribute('data-no-i18n', '');
+  box.appendChild(wrap);
+  /* Reihen: Stand nach jeder Runde, Start bei 0 */
+  const rows = [new Array(n).fill(0)].concat(hist.map((h) => h.totals));
+  const R = rows.length - 1;
+  const label = (i) => (i === g.me ? I18N.t('Du') : g.seats[i].name);
+  let draw = null;
+  const build = () => {
+    wrap.innerHTML = '';
+    const W = Math.max(280, Math.round(wrap.clientWidth || 340));
+    const H = 236;
+    const gut = 84; /* rechts: Namen am Linienende */
+    const L = 34;
+    const T = 10;
+    const B = 24;
+    const pw = W - L - gut;
+    const ph = H - T - B;
+    let lo = 0;
+    let hi = 0;
+    for (const r of rows) for (const v of r) (lo = Math.min(lo, v)), (hi = Math.max(hi, v));
+    const step = niceStep(Math.max(20, hi - lo));
+    lo = Math.floor(lo / step) * step;
+    hi = Math.ceil(hi / step) * step;
+    if (hi === lo) hi = lo + step;
+    const x = (k) => L + (pw * k) / R;
+    const y = (v) => T + ph - (ph * (v - lo)) / (hi - lo);
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': I18N.t('Punkteverlauf') });
+    /* Gitter und Achsen */
+    const grid = sv('g', { class: 'zcgrid' }, svg);
+    for (let v = lo; v <= hi + 0.001; v += step) {
+      sv('line', { x1: L, x2: L + pw, y1: y(v), y2: y(v), class: v === 0 ? 'zero' : '' }, grid);
+      sv('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end', class: 'tick' }, grid).textContent = fmtNum(v);
+    }
+    const every = R <= 10 ? 1 : R <= 20 ? 2 : 5;
+    for (let k = 0; k <= R; k += every) {
+      sv('text', { x: x(k), y: H - 6, 'text-anchor': 'middle', class: 'tick' }, grid).textContent = String(k);
+    }
+    /* Linien hinter einer Maske, die von links aufgezogen wird */
+    const cid = 'zc' + Math.random().toString(36).slice(2, 8);
+    const clip = sv('clipPath', { id: cid }, sv('defs', {}, svg));
+    const cr = sv('rect', { x: 0, y: 0, width: W, height: H }, clip);
+    const lines = sv('g', { 'clip-path': `url(#${cid})` }, svg);
+    const order = g.seats.map((_, i) => i).sort((a, b) => (a === g.me) - (b === g.me));
+    for (const i of order) {
+      const d = rows.map((r, k) => (k ? 'L' : 'M') + x(k).toFixed(1) + ' ' + y(r[i]).toFixed(1)).join('');
+      sv('path', { d, class: 'zl s' + (i % LINE_SLOTS) + (i === g.me ? ' me' : '') }, lines);
+    }
+    /* Enden: Punkt, Verbindungslinie, Name und Stand. Bei engen Ständen weichen die Namen aus. */
+    const ends = sv('g', { class: 'zcends' }, svg);
+    const last = rows[R];
+    const lab = g.seats.map((_, i) => ({ i, y0: y(last[i]), y: y(last[i]) })).sort((a, b) => a.y0 - b.y0);
+    const gap = 15;
+    for (let k = 1; k < lab.length; k++) lab[k].y = Math.max(lab[k].y, lab[k - 1].y + gap);
+    const over = lab.length ? lab[lab.length - 1].y - (T + ph + 4) : 0;
+    if (over > 0) for (const a of lab) a.y -= over;
+    for (let k = 0; k < lab.length; k++) if (k && lab[k].y < lab[k - 1].y + gap) lab[k].y = lab[k - 1].y + gap;
+    for (const a of lab) {
+      const ex = x(R);
+      sv('path', { d: `M${ex + 5} ${a.y0}L${ex + 12} ${a.y}L${ex + 16} ${a.y}`, class: 'lead' }, ends);
+      sv('circle', { cx: ex, cy: a.y0, r: 4, class: 'dot s' + (a.i % LINE_SLOTS) }, ends);
+      const t = sv('text', { x: ex + 19, y: a.y + 4, class: 'endl' + (a.i === g.me ? ' me' : '') }, ends);
+      const nm = label(a.i);
+      sv('tspan', { class: 'v' }, t).textContent = fmtNum(last[a.i]) + ' ';
+      sv('tspan', {}, t).textContent = nm.length > 7 ? nm.slice(0, 6) + '…' : nm;
+    }
+    /* Anfassen: Runde unter dem Finger zeigen */
+    const cross = sv('g', { class: 'zccross' }, svg);
+    cross.style.display = 'none';
+    const cl = sv('line', { y1: T, y2: T + ph }, cross);
+    const cdots = g.seats.map((_, i) => sv('circle', { r: 4, class: 'dot s' + (i % LINE_SLOTS) }, cross));
+    svg.appendChild(cross);
+    wrap.appendChild(svg);
+    const tip = el('div', 'zctip');
+    tip.hidden = true;
+    wrap.appendChild(tip);
+    const at = (clientX) => {
+      const r = svg.getBoundingClientRect();
+      const px = ((clientX - r.left) * W) / r.width;
+      const k = Math.max(0, Math.min(R, Math.round(((px - L) / pw) * R)));
+      cross.style.display = '';
+      cl.setAttribute('x1', x(k));
+      cl.setAttribute('x2', x(k));
+      cdots.forEach((c, i) => {
+        c.setAttribute('cx', x(k));
+        c.setAttribute('cy', y(rows[k][i]));
+      });
+      const ord = g.seats.map((_, i) => i).sort((a, b) => rows[k][b] - rows[k][a]);
+      tip.innerHTML = '';
+      tip.appendChild(el('b', '', k ? I18N.t('Nach Runde {0}', k) : I18N.t('Start')));
+      for (const i of ord) {
+        const row = el('div', 'tr');
+        row.appendChild(el('i', 'key s' + (i % LINE_SLOTS)));
+        row.appendChild(el('span', 'tn', label(i)));
+        const dv = k ? rows[k][i] - rows[k - 1][i] : 0;
+        row.appendChild(el('span', 'td' + (dv > 0 ? ' good' : dv < 0 ? ' bad' : ''), k ? (dv > 0 ? '+' : dv < 0 ? '−' : '±') + Math.abs(dv) : ''));
+        row.appendChild(el('span', 'tv', fmtNum(rows[k][i])));
+        tip.appendChild(row);
+      }
+      tip.hidden = false;
+      const tx = (x(k) / W) * r.width;
+      const tw = tip.offsetWidth;
+      tip.style.left = (tx > r.width / 2 ? Math.max(0, tx - tw - 12) : Math.min(r.width - tw, tx + 12)) + 'px';
+    };
+    const hide = () => {
+      cross.style.display = 'none';
+      tip.hidden = true;
+    };
+    svg.addEventListener('pointerdown', (ev) => at(ev.clientX));
+    svg.addEventListener('pointermove', (ev) => (ev.pointerType === 'mouse' || ev.buttons) && at(ev.clientX));
+    svg.addEventListener('pointerleave', (ev) => ev.pointerType === 'mouse' && hide());
+    box.onclick = (ev) => {
+      if (!ev.target.closest('svg') && !ev.target.closest('.zchead')) hide();
+    };
+    /* Aufziehen: alle Linien gleichzeitig, Runde für Runde, wie ein Rennen */
+    draw = () => {
+      hide();
+      if (reduceMotion()) {
+        cr.setAttribute('width', W);
+        ends.style.opacity = 1;
+        return;
+      }
+      const dur = Math.min(2600, 500 + R * 140);
+      const t0 = performance.now();
+      ends.style.opacity = 0;
+      ends.style.transition = 'none';
+      cr.setAttribute('width', L);
+      const tick = (now) => {
+        if (!wrap.isConnected) return;
+        const p = Math.min(1, (now - t0) / dur);
+        const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        cr.setAttribute('width', L + (pw + 8) * e);
+        if (p < 1) requestAnimationFrame(tick);
+        else {
+          cr.setAttribute('width', W);
+          ends.style.transition = 'opacity .35s ease';
+          ends.style.opacity = 1;
+        }
+      };
+      requestAnimationFrame(tick);
+    };
+    draw();
+  };
+  replay.onclick = () => draw && draw();
+  /* Zeichnen, sobald das Blatt steht und die Breite bekannt ist */
+  requestAnimationFrame(() => requestAnimationFrame(build));
+  return box;
+}
+
 function openGameEnd(g) {
   const h = g.history[g.history.length - 1];
   const wn = g.winners.map((i) => nameOf(g, i));
@@ -10077,7 +10444,9 @@ function openGameEnd(g) {
   const ul = el('ul', 'results');
   order.forEach((i) => {
     const li = el('li', i === g.me ? 'me' : '');
-    li.appendChild(el('span', 'nm', nameOf(g, i)));
+    const nm = el('span', 'nm');
+    nm.append(el('i', 'key s' + (i % LINE_SLOTS)), el('span', '', nameOf(g, i)));
+    li.appendChild(nm);
     li.appendChild(el('span', 'dl', ''));
     li.appendChild(el('span', 'tt', String(g.seats[i].score)));
     const hits = g.history.filter((x) => x.bids[i] === x.tricks[i]).length;
@@ -10108,11 +10477,11 @@ function openGameEnd(g) {
   };
   foot.append(blk, home);
   void h;
-  let content = ul;
-  if (!solo && S.room && S.room.nr) {
-    content = el('div', 'stack');
-    content.append(el('p', 'hint', `Das war Partie Nr. ${fmtNum(S.room.nr)} mit Freunden, über alle Tische gezählt.`), ul);
-  }
+  const content = el('div', 'stack');
+  if (!solo && S.room && S.room.nr) content.appendChild(el('p', 'hint', `Das war Partie Nr. ${fmtNum(S.room.nr)} mit Freunden, über alle Tische gezählt.`));
+  const chart = scoreChart(g);
+  if (chart) content.appendChild(chart);
+  content.appendChild(ul);
   openSheet('end', title, content, { sticky: true, footer: foot });
 }
 
