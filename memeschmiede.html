@@ -979,6 +979,67 @@ input.codeinput {
   }
 }
 
+/* Fotosuche */
+.phase {
+  margin: 4px 0 -4px;
+  font-size: 34px;
+  line-height: 1.05;
+}
+.pickzone {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 210px;
+  padding: 20px;
+  border: 3px dashed var(--ink);
+  border-radius: 16px;
+  background: var(--paper);
+  font: 800 20px/1.2 var(--body);
+  text-align: center;
+}
+.pickzone::before {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border-radius: 10px;
+  background: repeating-linear-gradient(135deg, rgba(255, 46, 136, 0.07) 0 14px, transparent 14px 28px);
+  pointer-events: none;
+}
+.pickzone span {
+  position: relative;
+  padding: 12px 18px;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--hot);
+  color: #fff;
+  box-shadow: var(--lift);
+}
+.pickzone input,
+label.btn input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+label.btn {
+  position: relative;
+  overflow: hidden;
+}
+.photoby {
+  margin: 0 0 -4px;
+  font-weight: 700;
+}
+.photoby b {
+  font-weight: 800;
+}
+.photoby.small {
+  margin: -4px 0 0;
+  color: var(--ink2);
+  font-size: 13.5px;
+}
+
 </style>
 </head>
 <body>
@@ -1535,6 +1596,42 @@ module.exports = Object.assign({}, require('./lang-common.js'), {
   'Zeit': ['Time', 'Temps'],
   'Mit Zeitlimit wird kurz vor Ablauf abgegeben, was du schon geschrieben hast. Wer gar nichts geschrieben hat, setzt die Runde aus.': ['With a time limit, whatever you’ve written is submitted just before time runs out. Anyone who wrote nothing sits the round out.', 'Avec une limite de temps, ce que tu as écrit est rendu juste avant la fin. Qui n’a rien écrit passe la manche.'],
 
+  'Foto suchen': ['Find a photo', 'Choisis une photo'],
+  'Such ein Foto aus deiner Galerie raus: Leute, Essen, Screenshots, alles geht. Jemand anderes schreibt etwas dazu, und du bekommst dafür ein fremdes Foto.': ['Pick a photo from your gallery: people, food, screenshots, anything goes. Someone else writes a caption for it, and you get someone else’s photo.', 'Choisis une photo dans ta galerie : des gens, de la bouffe, des captures d’écran, tout va. Quelqu’un d’autre écrit la légende, et toi tu reçois la photo d’un autre.'],
+  'Foto auswählen': ['Choose photo', 'Choisir une photo'],
+  'Diesmal kein Foto': ['No photo this time', 'Pas de photo cette fois'],
+  'Anderes Foto': ['Different photo', 'Autre photo'],
+  'Doch ein Foto': ['Add a photo after all', 'Finalement, une photo'],
+  'Du setzt diesmal aus. Schreiben darfst du trotzdem.': ['You’re skipping this time. You still get to write.', 'Tu passes ton tour cette fois. Tu peux quand même écrire.'],
+  '{0} von {1} sind fertig, {2} Fotos sind da.': ['{0} of {1} are ready, {2} photos are in.', '{0} sur {1} sont prêts, {2} photos sont là.'],
+  '{0} von {1} sind fertig, 1 Foto ist da.': ['{0} of {1} are ready, 1 photo is in.', '{0} sur {1} sont prêts, 1 photo est là.'],
+  'Los mit 1 Foto': ['Go with 1 photo', 'Go avec 1 photo'],
+  'Los mit {0} Fotos': ['Go with {0} photos', 'Go avec {0} photos'],
+  'Warte auf Fotos': ['Waiting for photos', 'En attente de photos'],
+  'Es geht los, sobald alle so weit sind.': ['It starts as soon as everyone’s ready.', 'On commence dès que tout le monde est prêt.'],
+  'Diese Runde schaust du zu. Gleich darfst du abstimmen.': ['You’re watching this round. You can vote in a moment.', 'Tu regardes cette manche. Tu pourras voter dans un instant.'],
+  'Foto von': ['Photo by', 'Photo de'],
+  'dir': ['you', 'toi'],
+  'Andere Vorlage': ['Different template', 'Autre modèle'],
+  'Mit den Fotos starten, die da sind': ['Start with the photos that are in', 'Commencer avec les photos déjà là'],
+  'Gerade werden keine Fotos gesucht.': ['Nobody is picking photos right now.', 'Personne ne choisit de photo en ce moment.'],
+  'Fotos kommen erst im Spiel dran.': ['Photos come later, during the game.', 'Les photos viennent plus tard, pendant la partie.'],
+  'Ungültiges Foto.': ['Invalid photo.', 'Photo invalide.'],
+  'Du hast in dieser Runde kein Bild.': ['You don’t have a picture this round.', 'Tu n’as pas d’image cette manche.'],
+  'Tauschen geht nur bei Vorlagen.': ['Swapping only works with templates.', 'On ne peut changer que les modèles.'],
+  'eure Fotos und Vorlagen im Wechsel': ['your photos and templates, alternating', 'vos photos et des modèles en alternance'],
+  'Jede Runde sucht jeder ein Foto aus seiner Galerie. Dann bekommt jeder das Foto von jemand anderem und schreibt etwas dazu.': ['Each round everyone picks a photo from their gallery. Then everyone gets someone else’s photo and writes a caption.', 'À chaque manche, chacun choisit une photo dans sa galerie. Puis chacun reçoit la photo d’un autre et écrit une légende.'],
+  'Abwechselnd: eine Runde mit euren Fotos, eine mit einer gezeichneten Vorlage.': ['Alternating: one round with your photos, one with a drawn template.', 'En alternance : une manche avec vos photos, une avec un modèle dessiné.'],
+  '{0} gezeichnete Szenen, von der Katze um drei Uhr bis zur Gans, die dich jagt. Alle schreiben zum selben Bild.': ['{0} drawn scenes, from the cat at 3 a.m. to the goose chasing you. Everyone writes for the same picture.', '{0} scènes dessinées, du chat à trois heures du matin à l’oie qui te poursuit. Tout le monde écrit sur la même image.'],
+  'Fürs Fotosuchen gibt es 2 Minuten, fürs Abstimmen 45 Sekunden. Wer bis dahin nichts abgibt, setzt aus.': ['Picking a photo gets 2 minutes, voting 45 seconds. Anyone who hasn’t submitted by then sits out.', 'Le choix de la photo dure 2 minutes, le vote 45 secondes. Qui n’a rien rendu à temps passe son tour.'],
+  'Ohne Zeitlimit geht es weiter, sobald alle so weit sind. Beim Fotosuchen kann der Host früher starten.': ['Without a time limit, things move on once everyone’s ready. While picking photos, the host can start early.', 'Sans limite de temps, on avance quand tout le monde est prêt. Pendant le choix des photos, l’hôte peut lancer plus tôt.'],
+  'Fotorunde': ['Photo round', 'Manche photo'],
+  'Jeder sucht ein Foto aus seiner Galerie. Dann bekommt jeder das Foto von jemand anderem und schreibt oben und unten seinen Text dazu. Die Vorschau zeigt sofort, wie es aussieht.': ['Everyone picks a photo from their gallery. Then everyone gets someone else’s photo and writes top and bottom text. The preview shows right away how it looks.', 'Chacun choisit une photo dans sa galerie. Puis chacun reçoit la photo d’un autre et écrit le texte du haut et du bas. L’aperçu montre tout de suite le résultat.'],
+  'Vorlagenrunde': ['Template round', 'Manche modèle'],
+  'Alle bekommen dieselbe gezeichnete Szene und schreiben ihren Text dazu, oben und unten oder als Schild an die Figuren.': ['Everyone gets the same drawn scene and writes their caption, top and bottom or as labels on the characters.', 'Tout le monde reçoit la même scène dessinée et écrit sa légende, en haut et en bas ou en étiquette sur les personnages.'],
+  'Abstimmen': ['Vote', 'Voter'],
+  'Der Host wählt: nur eure Fotos, nur Vorlagen, oder abwechselnd. Fotos bleiben nur in dieser Partie und werden nirgends gespeichert.': ['The host chooses: only your photos, only templates, or alternating. Photos only exist during this game and aren’t stored anywhere.', 'L’hôte choisit : seulement vos photos, seulement des modèles, ou en alternance. Les photos n’existent que pendant la partie et ne sont stockées nulle part.'],
+  'Mit Zeitlimit gibt es 2 Minuten zum Fotosuchen. Kurz vor Ablauf der Schreibzeit wird abgegeben, was du schon geschrieben hast. Wer gar nichts geschrieben hat, setzt die Runde aus.': ['With a time limit, there are 2 minutes to pick a photo. Just before writing time runs out, whatever you’ve written is submitted. Anyone who wrote nothing sits the round out.', 'Avec une limite de temps, on a 2 minutes pour choisir une photo. Juste avant la fin du temps d’écriture, ce que tu as écrit est rendu. Qui n’a rien écrit passe la manche.'],
   /* Fehler aus Spiel und Tisch */
   'Am Tisch läuft schon ein Spiel. Sobald der Host zurück in den Warteraum geht, kannst du dich dazusetzen.': ['A game is already running at the table. As soon as the host goes back to the lobby, you can join.', 'Une partie est déjà en cours. Dès que l’hôte revient au salon, tu peux t’installer.'],
   'Das Spiel läuft noch.': ['The game is still running.', 'La partie est encore en cours.'],
@@ -2140,17 +2237,22 @@ return module.exports;})(__req);
 __m["engine"]=(function(require){var module={exports:{}};var exports=module.exports;
 'use strict';
 /*
- * Memeschmiede: Alle bekommen dasselbe Bild und schreiben ihre Bildunterschrift.
- * Danach wird anonym abgestimmt; jede Stimme ist ein Punkt. Nach der letzten Runde gewinnt, wer die meisten Punkte hat.
+ * Memeschmiede: Bilder bekommen Texte, danach wird anonym abgestimmt; jede Stimme ist ein Punkt.
+ *
+ * Zwei Arten von Runden:
+ *   Fotorunde   : Erst sucht jeder ein Foto aus seiner Galerie (upload). Dann bekommt jeder ein Foto
+ *                 von jemand anderem und schreibt dazu (write).
+ *   Vorlagenrunde: Alle bekommen dieselbe gezeichnete Vorlage und schreiben gleich los.
+ * Danach: abstimmen (vote), Ergebnis (result), nächste Runde; nach der letzten Runde over.
  *
  * Reiner Zustandsautomat ohne Zeitgeber: act() für Züge, timeout() wenn die Zeit um ist.
- * Bilder sind nur Verweise: { k: 'tpl', id } für gezeichnete Vorlagen, { k: 'photo', id } für Fotos vom Tisch.
+ * Bilder sind nur Verweise: { k: 'tpl', id, zones } oder { k: 'photo', id, zones: 2 }.
  */
 
 const MIN_PLAYERS = 3;
 const MAX_PLAYERS = 12;
 const ROUNDS = [3, 5, 8];
-const SOURCES = ['tpl', 'photo', 'mix'];
+const SOURCES = ['photo', 'mix', 'tpl'];
 const TEXT_MAX = 80;
 const ZONES_MAX = 3;
 
@@ -2179,43 +2281,31 @@ function shuffle(arr, rng) {
   return a;
 }
 
-/*
- * opts: { players: [{ id, name }], rounds, source, templates: [{ id, zones }], photos: [id] }
- * Die Bilder aller Runden werden am Anfang gezogen, ohne Wiederholung, solange der Vorrat reicht.
- */
+/* opts: { players: [{ id, name }], rounds, source, templates: [{ id, zones }] } */
 function newGame(opts, rng) {
   const players = (opts.players || []).map((p) => ({ id: p.id, name: p.name, score: 0, gone: false }));
   if (players.length < MIN_PLAYERS) fail(`Es braucht mindestens ${MIN_PLAYERS} Spieler.`);
   if (players.length > MAX_PLAYERS) fail(`Höchstens ${MAX_PLAYERS} Spieler.`);
-  const rounds = ROUNDS.includes(opts.rounds) ? opts.rounds : 5;
-  const source = SOURCES.includes(opts.source) ? opts.source : 'tpl';
   const tpls = (opts.templates || []).map((t) => ({ k: 'tpl', id: t.id, zones: Math.max(1, Math.min(ZONES_MAX, t.zones | 0)) }));
-  const photos = (opts.photos || []).map((id) => ({ k: 'photo', id, zones: 2 }));
   if (!tpls.length) fail('Es fehlen die Vorlagen.');
-  let pool;
-  if (source === 'photo' && photos.length) pool = shuffle(photos, rng);
-  else if (source === 'mix' && photos.length) {
-    /* abwechselnd Foto und Vorlage, damit eure Fotos sicher drankommen */
-    const ph = shuffle(photos, rng);
-    const tp = shuffle(tpls, rng);
-    pool = [];
-    while (ph.length || tp.length) {
-      if (ph.length) pool.push(ph.shift());
-      if (tp.length) pool.push(tp.shift());
-    }
-  } else pool = shuffle(tpls, rng);
-  const queue = [];
-  while (queue.length < rounds + 6) queue.push(...(pool.length ? pool : tpls));
+  const rounds = ROUNDS.includes(opts.rounds) ? opts.rounds : 5;
+  const source = SOURCES.includes(opts.source) ? opts.source : 'photo';
+  const kinds = [];
+  for (let i = 0; i < rounds; i++) kinds.push(source === 'tpl' ? 'tpl' : source === 'photo' ? 'photo' : i % 2 ? 'tpl' : 'photo');
   const G = {
     id: Math.floor((rng || Math.random)() * 1e9).toString(36),
     players,
     rounds,
     source,
+    kinds,
+    tpls: shuffle(tpls, rng),
     round: 0,
     phase: 'write',
-    queue: queue.slice(0, rounds + 6),
-    spare: shuffle(tpls, rng),
+    kind: 'tpl',
+    uploads: {},
+    owners: {},
     img: null,
+    imgs: {},
     caps: {},
     order: [],
     votes: {},
@@ -2223,7 +2313,7 @@ function newGame(opts, rng) {
     history: [],
     winner: null,
   };
-  startRound(G);
+  startRound(G, rng);
   return G;
 }
 
@@ -2235,42 +2325,94 @@ function active(G) {
   return G.players.filter((p) => !p.gone);
 }
 
-function startRound(G) {
+function nextTemplate(G) {
+  const t = G.tpls.shift();
+  G.tpls.push(t);
+  return t;
+}
+
+function startRound(G, rng) {
   G.round += 1;
-  G.phase = 'write';
-  G.img = G.queue.shift() || G.spare[G.round % G.spare.length];
+  G.kind = G.kinds[G.round - 1] || 'tpl';
+  G.uploads = {};
   G.caps = {};
   G.order = [];
   G.votes = {};
   G.result = null;
+  G.imgs = {};
+  G.img = null;
+  if (G.kind === 'photo') G.phase = 'upload';
+  else useTemplate(G);
+  void rng;
 }
 
-/* Wer noch schreiben oder abstimmen muss */
+/* Alle schreiben zur selben Vorlage */
+function useTemplate(G) {
+  G.img = nextTemplate(G);
+  for (const p of active(G)) G.imgs[p.id] = G.img;
+  G.phase = 'write';
+}
+
+/*
+ * Fotos verteilen: Jeder bekommt ein Foto von jemand anderem, jedes Foto möglichst gleich oft.
+ * Nur ein Foto: alle schreiben dazu. Kein Foto: diese Runde mit einer Vorlage.
+ */
+function assign(G, rng) {
+  const ids = Object.keys(G.uploads).filter((p) => G.uploads[p]);
+  if (!ids.length) return useTemplate(G);
+  const photos = shuffle(
+    ids.map((p) => ({ id: G.uploads[p], by: p, used: 0 })),
+    rng
+  );
+  G.img = photos.length === 1 ? { k: 'photo', id: photos[0].id, zones: 2 } : null;
+  for (const p of shuffle(active(G), rng)) {
+    const choice = photos.length === 1 ? photos : photos.filter((x) => x.by !== p.id);
+    const min = Math.min(...choice.map((x) => x.used));
+    const pick = choice.find((x) => x.used === min);
+    pick.used += 1;
+    G.imgs[p.id] = { k: 'photo', id: pick.id, zones: 2 };
+  }
+  G.phase = 'write';
+}
+
+/* Wer noch etwas tun muss */
 function waiting(G) {
-  if (G.phase === 'write') return active(G).filter((p) => !G.caps[p.id]).map((p) => p.id);
+  if (G.phase === 'upload') return active(G).filter((p) => G.uploads[p.id] === undefined).map((p) => p.id);
+  if (G.phase === 'write') return active(G).filter((p) => !G.caps[p.id] && G.imgs[p.id]).map((p) => p.id);
   if (G.phase === 'vote') return voters(G).filter((id) => G.votes[id] === undefined);
   return [];
 }
 
-/* Abstimmen darf jeder, der noch da ist; die eigene Karte ist tabu. Wer nichts geschrieben hat, stimmt trotzdem ab. */
+/* Abstimmen darf jeder, der noch da ist und ein fremdes Meme zur Wahl hat */
 function voters(G) {
   return active(G)
     .map((p) => p.id)
     .filter((id) => G.order.some((o) => o !== id));
 }
 
+function upload(G, p, id) {
+  if (G.phase !== 'upload') fail('Gerade werden keine Fotos gesucht.');
+  const pl = player(G, p);
+  if (!pl || pl.gone) fail('Unbekannter Spieler.');
+  if (id && typeof id !== 'string') fail('Ungültiges Foto.');
+  const old = G.uploads[p];
+  if (old) delete G.owners[old];
+  G.uploads[p] = id || null;
+  if (id) G.owners[id] = p;
+}
+
 function write(G, p, texts) {
   if (G.phase !== 'write') fail('Gerade wird nicht geschrieben.');
   const pl = player(G, p);
   if (!pl || pl.gone) fail('Unbekannter Spieler.');
-  const n = G.img.zones;
-  const list = (Array.isArray(texts) ? texts : []).slice(0, n).map(cleanText);
-  while (list.length < n) list.push('');
+  const img = G.imgs[p];
+  if (!img) fail('Du hast in dieser Runde kein Bild.');
+  const list = (Array.isArray(texts) ? texts : []).slice(0, img.zones).map(cleanText);
+  while (list.length < img.zones) list.push('');
   if (!list.some(Boolean)) fail('Schreib zuerst etwas.');
   G.caps[p] = list;
 }
 
-/* Zurückziehen, um weiterzuschreiben (nur solange geschrieben wird) */
 function unwrite(G, p) {
   if (G.phase !== 'write') fail('Gerade wird nicht geschrieben.');
   delete G.caps[p];
@@ -2291,42 +2433,45 @@ function vote(G, p, i) {
   G.votes[p] = i;
 }
 
+function photoBy(G, img) {
+  return img && img.k === 'photo' ? G.owners[img.id] || null : null;
+}
+
 function finish(G) {
   const counts = G.order.map(() => 0);
   for (const v of Object.values(G.votes)) counts[v] += 1;
   const max = Math.max(0, ...counts);
-  const subs = G.order.map((by, i) => ({ by, texts: G.caps[by], votes: counts[i], win: max > 0 && counts[i] === max }));
+  const subs = G.order.map((by, i) => ({ by, img: G.imgs[by], photoBy: photoBy(G, G.imgs[by]), texts: G.caps[by], votes: counts[i], win: max > 0 && counts[i] === max }));
   for (const s of subs) {
     const pl = player(G, s.by);
     if (pl) pl.score += s.votes;
   }
-  G.result = { round: G.round, img: G.img, subs, few: G.order.length < 2 };
-  for (const s of subs) if (s.win) G.history.push({ round: G.round, img: G.img, by: s.by, texts: s.texts, votes: s.votes });
+  G.result = { round: G.round, subs, few: G.order.length < 2 };
+  for (const s of subs) if (s.win) G.history.push({ round: G.round, img: s.img, photoBy: s.photoBy, by: s.by, texts: s.texts, votes: s.votes });
   G.phase = 'result';
 }
 
-function next(G) {
+function next(G, rng) {
   if (G.phase !== 'result') fail('Die Runde läuft noch.');
   if (G.round >= G.rounds) return endGame(G);
-  startRound(G);
+  startRound(G, rng);
 }
 
 function endGame(G) {
-  const act = G.players;
-  const max = Math.max(...act.map((p) => p.score));
-  G.winner = act.filter((p) => p.score === max).map((p) => p.id);
+  const max = Math.max(...G.players.map((p) => p.score));
+  G.winner = G.players.filter((p) => p.score === max).map((p) => p.id);
   G.phase = 'over';
 }
 
-/* Neues Bild, solange noch niemand fertig ist */
+/* Neue Vorlage, solange noch niemand fertig ist (nur in Vorlagenrunden) */
 function reroll(G) {
-  if (G.phase !== 'write') fail('Gerade wird nicht geschrieben.');
+  if (G.phase !== 'write' || !G.img || G.img.k !== 'tpl') fail('Tauschen geht nur bei Vorlagen.');
   if (Object.keys(G.caps).length) fail('Tauschen geht nur, bevor jemand fertig ist.');
-  G.img = G.queue.shift() || G.spare[(G.round * 7) % G.spare.length];
+  useTemplate(G);
 }
 
-/* Fertig, sobald alle geschrieben bzw. abgestimmt haben */
 function settle(G, rng) {
+  if (G.phase === 'upload' && active(G).length && !waiting(G).length) assign(G, rng);
   if (G.phase === 'write' && active(G).length && !waiting(G).length) reveal(G, rng);
   if (G.phase === 'vote' && !waiting(G).length) finish(G);
 }
@@ -2334,6 +2479,13 @@ function settle(G, rng) {
 function act(G, a, rng) {
   if (!a || typeof a !== 'object') fail('Ungültiger Zug');
   switch (a.t) {
+    case 'upload':
+      upload(G, a.p, a.id);
+      break;
+    case 'go':
+      if (G.phase !== 'upload') fail('Gerade werden keine Fotos gesucht.');
+      assign(G, rng);
+      break;
     case 'write':
       write(G, a.p, a.texts);
       break;
@@ -2344,12 +2496,13 @@ function act(G, a, rng) {
       vote(G, a.p, a.i);
       break;
     case 'next':
-      return next(G);
+      return next(G, rng);
     case 'reroll':
       return reroll(G);
     case 'skip':
       if (G.phase === 'over') fail('Das Spiel ist vorbei.');
-      if (G.phase === 'result') return next(G);
+      if (G.phase === 'result') return next(G, rng);
+      if (G.phase === 'upload') return assign(G, rng);
       if (G.phase === 'write') return reveal(G, rng);
       return finish(G);
     case 'end':
@@ -2361,17 +2514,19 @@ function act(G, a, rng) {
   settle(G, rng);
 }
 
-/* Zeit um: Wer nichts abgegeben hat, ist diese Runde raus; wer nicht abgestimmt hat, enthält sich. */
+/* Zeit um: mit den Fotos weiter, die da sind; wer nichts geschrieben hat, setzt aus; wer nicht abstimmt, enthält sich */
 function timeout(G, rng) {
-  if (G.phase === 'write') reveal(G, rng);
+  if (G.phase === 'upload') assign(G, rng);
+  else if (G.phase === 'write') reveal(G, rng);
   else if (G.phase === 'vote') finish(G);
+  settle(G, rng);
 }
 
 function drop(G, id, rng) {
   const p = player(G, id);
   if (!p || p.gone) return;
   p.gone = true;
-  if (G.phase === 'write' || G.phase === 'vote') {
+  if (G.phase === 'upload' || G.phase === 'write' || G.phase === 'vote') {
     if (active(G).length < 2) return endGame(G);
     settle(G, rng);
   }
@@ -2379,11 +2534,24 @@ function drop(G, id, rng) {
 
 function back(G, id) {
   const p = player(G, id);
-  if (p) p.gone = false;
+  if (!p) return;
+  p.gone = false;
+  /* Wer mitten in der Schreibphase zurückkommt, bekommt ein Bild */
+  if (G.phase === 'write' && !G.imgs[id]) {
+    const any = Object.values(G.imgs)[0];
+    if (any) G.imgs[id] = any;
+  }
+}
+
+/* Alle Foto-Kennungen dieser Partie */
+function photoIds(G) {
+  const out = new Set(Object.keys(G.owners));
+  for (const h of G.history) if (h.img && h.img.k === 'photo') out.add(h.img.id);
+  return [...out];
 }
 
 function valid(G) {
-  return !!(G && Array.isArray(G.players) && G.players.length >= MIN_PLAYERS && typeof G.phase === 'string' && G.img);
+  return !!(G && Array.isArray(G.players) && G.players.length >= MIN_PLAYERS && typeof G.phase === 'string' && Array.isArray(G.kinds));
 }
 
 module.exports = {
@@ -2403,6 +2571,7 @@ module.exports = {
   active,
   drop,
   back,
+  photoIds,
   valid,
 };
 
@@ -2412,7 +2581,8 @@ __m["room"]=(function(require){var module={exports:{}};var exports=module.export
 /*
  * Ein Tisch für die Memeschmiede. Läuft im Browser des Geräts, das den Tisch gerade leitet (siehe client/net.js).
  *
- * Warteraum: Wer den Link oder Code hat, setzt sich dazu. Jeder kann bis zu 3 eigene Fotos beisteuern.
+ * Warteraum: Wer den Link oder Code hat, setzt sich dazu. Der Host wählt Bilder, Runden und Zeit.
+ * In Fotorunden lädt jeder während der Runde ein Foto hoch ({ t: 'photo', data }).
  * Fotos reisen nicht mit den Spielständen, sondern werden einzeln abgeholt ({ t: 'img', id }) und bleiben
  * auf jedem Handy im Speicher. Übernimmt ein anderes Handy die Leitung, schicken die anderen fehlende Fotos nach.
  */
@@ -2421,10 +2591,10 @@ const SO = require('./social.js');
 const TPL = require('./templates.js');
 
 const MAX_PLAYERS = E.MAX_PLAYERS;
-const MAX_PHOTOS = 3;
 const PHOTO_MAX = 150000; /* Zeichen der data:-Adresse, etwa 110 KB Bild */
 const TURN_CHOICES = [0, 60, 90, 120];
 const VOTE_MS = 45000;
+const UPLOAD_MS = 120000;
 const RESULT_MS = 20000;
 const REACTION_COUNT = SO.REACTIONS.length;
 
@@ -2455,8 +2625,7 @@ class Room {
     this.players = [];
     this.owner = null;
     this.deputy = null;
-    this.cfg = { rounds: 5, source: 'tpl', turn: 90, open: true };
-    this.photoMeta = [];
+    this.cfg = { rounds: 5, source: 'photo', turn: 90, open: true };
     this.photoData = {};
     this.phase = 'lobby';
     this.G = null;
@@ -2478,7 +2647,6 @@ class Room {
     r.players = snap.players || [];
     r.owner = snap.owner;
     r.cfg = Object.assign(r.cfg, snap.cfg || {});
-    r.photoMeta = snap.photoMeta || [];
     r.phase = snap.phase;
     r.G = snap.G || null;
     r.seatOf = snap.seatOf || {};
@@ -2502,7 +2670,6 @@ class Room {
       players: this.players,
       owner: this.owner,
       cfg: this.cfg,
-      photoMeta: this.photoMeta,
       phase: this.phase,
       G: this.G,
       seatOf: this.seatOf,
@@ -2591,7 +2758,7 @@ class Room {
     }
     const seats = E.waiting(G);
     if (!seats.length) return;
-    const lim = G.phase === 'vote' ? VOTE_MS : write;
+    const lim = G.phase === 'vote' ? VOTE_MS : G.phase === 'upload' ? UPLOAD_MS : write;
     if (!this.dl || this.dl.key !== key) this.dl = { key, at: this._now() + lim };
     this.clockInfo = { key, seats, total: lim, at: this.dl.at };
     this._later(() => {
@@ -2637,8 +2804,6 @@ class Room {
     if (!p) return { ok: true };
     if (this.phase === 'lobby') {
       this.players = this.players.filter((x) => x.pid !== pid);
-      /* Wer geht, nimmt seine Fotos mit */
-      this.photoMeta = this.photoMeta.filter((m) => m.pid !== pid);
       if (this.owner === pid) this.owner = this.players.length ? this.players[0].pid : null;
     } else {
       p.online = false;
@@ -2672,10 +2837,6 @@ class Room {
     return { code: this.code, phase: 'lobby', names, size: MAX_PLAYERS, rounds: this.cfg.rounds, source: this.cfg.source };
   }
 
-  _photosReady() {
-    return this.photoMeta.filter((m) => this.photoData[m.id]).map((m) => m.id);
-  }
-
   handle(pid, msg) {
     const p = this._player(pid);
     if (!p) return { error: 'Du sitzt nicht an diesem Tisch.' };
@@ -2695,32 +2856,29 @@ class Room {
     if (t === 'photo') {
       if (!okPhoto(msg.data)) return { error: 'Das Foto ist zu groß oder kein Bild.' };
       const id = photoId(msg.data);
-      const meta = this.photoMeta.find((m) => m.id === id);
-      if (meta) {
-        /* Nachgeschickt nach einem Wechsel der Leitung, oder doppelt hochgeladen */
-        if (this.photoData[id] && meta.pid !== pid && this.phase === 'lobby') return { error: 'Dieses Foto ist schon dabei.' };
+      const G = this.G;
+      if (this.phase !== 'game' || !G) return { error: 'Fotos kommen erst im Spiel dran.' };
+      const me = this.seatOf[pid];
+      if (G.phase === 'upload' && me) {
+        this.photoData[id] = msg.data;
+        try {
+          E.act(G, { t: 'upload', p: me, id }, this._rng());
+        } catch (e) {
+          if (e && e.rule) return { error: e.message };
+          throw e;
+        }
+        this._changed();
+        return { ok: true, data: { id } };
+      }
+      /* Nachgeschickt nach einem Wechsel der Leitung */
+      if (E.photoIds(G).indexOf(id) >= 0) {
         if (!this.photoData[id]) {
           this.photoData[id] = msg.data;
           this._changed();
         }
         return { ok: true, data: { id } };
       }
-      if (this.phase !== 'lobby') return { error: 'Fotos gehen nur im Warteraum.' };
-      if (this.photoMeta.filter((m) => m.pid === pid).length >= MAX_PHOTOS) return { error: `Höchstens ${MAX_PHOTOS} Fotos pro Person.` };
-      this.photoMeta.push({ id, pid });
-      this.photoData[id] = msg.data;
-      this._changed();
-      return { ok: true, data: { id } };
-    }
-    if (t === 'unphoto') {
-      if (this.phase !== 'lobby') return { error: 'Fotos gehen nur im Warteraum.' };
-      const meta = this.photoMeta.find((m) => m.id === msg.id);
-      if (!meta) return { ok: true };
-      if (meta.pid !== pid && !boss) return { error: 'Nur eigene Fotos kannst du entfernen.' };
-      this.photoMeta = this.photoMeta.filter((m) => m !== meta);
-      delete this.photoData[meta.id];
-      this._changed();
-      return { ok: true };
+      return { error: 'Gerade werden keine Fotos gesucht.' };
     }
     if (t === 'cfg') {
       if (!boss) return { error: 'Nur der Host ändert die Einstellungen.' };
@@ -2743,9 +2901,8 @@ class Room {
       this.phase = 'lobby';
       this.G = null;
       this.seatOf = {};
-      const gone = this.players.filter((x) => x.left).map((x) => x.pid);
       this.players = this.players.filter((x) => !x.left);
-      this.photoMeta = this.photoMeta.filter((m) => gone.indexOf(m.pid) < 0);
+      this.photoData = {};
       if (!this._player(this.owner)) this.owner = pid;
       this._changed();
       return { ok: true };
@@ -2756,6 +2913,13 @@ class Room {
       if (!me) return { error: 'Du spielst in diesem Spiel nicht mit.' };
       const a = Object.assign({}, msg.a || {});
       if (['write', 'unwrite', 'vote'].includes(a.t)) a.p = me;
+      else if (a.t === 'nophoto') {
+        a.t = 'upload';
+        a.p = me;
+        a.id = null;
+      } else if (a.t === 'go') {
+        if (!boss) return { error: 'Das kann nur der Host.' };
+      }
       else if (a.t === 'next') {
         /* Weiter darf jeder tippen */
       } else if (a.t === 'reroll' || a.t === 'skip' || a.t === 'end') {
@@ -2798,8 +2962,6 @@ class Room {
   _start() {
     const list = this.players.filter((x) => !x.left);
     if (list.length < E.MIN_PLAYERS) return { error: `Es braucht mindestens ${E.MIN_PLAYERS} Spieler am Tisch.` };
-    const photos = this._photosReady();
-    if (this.cfg.source === 'photo' && !photos.length) return { error: 'Für „Eure Fotos“ braucht es mindestens ein Foto. Ladet welche hoch oder nehmt die Vorlagen.' };
     let G;
     try {
       G = E.newGame(
@@ -2808,7 +2970,6 @@ class Room {
           rounds: this.cfg.rounds,
           source: this.cfg.source,
           templates: TPL.TEMPLATES.map((x) => ({ id: x.id, zones: x.zones.length })),
-          photos,
         },
         this._rng()
       );
@@ -2819,6 +2980,7 @@ class Room {
     this.seatOf = {};
     list.forEach((x, i) => (this.seatOf[x.pid] = 'p' + (i + 1)));
     this.G = G;
+    this.photoData = {};
     this.phase = 'game';
     this.dl = null;
     this._changed();
@@ -2833,13 +2995,20 @@ class Room {
     if (G) {
       const me = this.seatOf[pid] || null;
       const waiting = E.waiting(G);
+      const myImg = me ? G.imgs[me] || null : null;
+      const up = G.phase === 'upload' && me ? G.uploads[me] : undefined;
       game = {
         id: G.id,
         phase: G.phase,
+        kind: G.kind,
         round: G.round,
         rounds: G.rounds,
         me,
         img: G.img,
+        myImg,
+        myPhotoBy: myImg && myImg.k === 'photo' ? G.owners[myImg.id] || null : null,
+        myUpload: up === undefined ? undefined : up,
+        photos: Object.values(G.uploads).filter(Boolean).length,
         players: G.players.map((x) => {
           const pl = this.players.find((q) => this.seatOf[q.pid] === x.id);
           return { id: x.id, name: x.name, score: x.score, gone: x.gone, online: pl ? !!pl.online && !pl.left : false };
@@ -2855,7 +3024,7 @@ class Room {
         winner: G.winner,
         clock: this.clockInfo ? { key: this.clockInfo.key, seats: this.clockInfo.seats.slice(), total: this.clockInfo.total, left: Math.max(0, this.clockInfo.at - this._now()) } : null,
       };
-      if (G.phase === 'vote') game.subs = G.order.map((id) => ({ texts: G.caps[id], mine: id === me }));
+      if (G.phase === 'vote') game.subs = G.order.map((id) => ({ img: G.imgs[id], texts: G.caps[id], mine: id === me }));
       if (G.result) game.result = G.result;
       if (G.phase === 'over') game.history = G.history.slice(-24);
     }
@@ -2864,12 +3033,9 @@ class Room {
       code: this.code,
       phase: this.phase,
       owner: this._boss(pid),
-      players: this.players.map((x) => ({ name: x.name, owner: x.pid === this.owner, online: x.online && !x.left, you: x.pid === pid, photos: this.photoMeta.filter((m) => m.pid === x.pid).length })),
+      players: this.players.map((x) => ({ name: x.name, owner: x.pid === this.owner, online: x.online && !x.left, you: x.pid === pid })),
       cfg: this.cfg,
-      photos: this.photoMeta.map((m) => {
-        const by = this._player(m.pid);
-        return { id: m.id, by: by ? by.name : '', mine: m.pid === pid, ok: !!this.photoData[m.id] };
-      }),
+      photos: G ? E.photoIds(G).map((id) => ({ id, ok: !!this.photoData[id] })) : [],
       reacts: this.reacts.filter((r) => now - r.at < 6000).map((r) => ({ id: r.id, seat: r.seat, k: r.k, age: now - r.at })),
       chats: this.chats.map((c) => ({ id: c.id, seat: this.phase === 'game' ? c.seat : -1, name: c.name, text: c.text, age: now - c.at, you: c.pid === pid })),
       game,
@@ -2887,7 +3053,7 @@ function makeCode(rnd, prefixAlphabet) {
   return s;
 }
 
-module.exports = { Room, makeCode, cleanName, MAX_PLAYERS, MAX_PHOTOS, TURN_CHOICES, photoId, okPhoto };
+module.exports = { Room, makeCode, cleanName, MAX_PLAYERS, TURN_CHOICES, UPLOAD_MS, photoId, okPhoto };
 
 return module.exports;})(__req);
 __m["render"]=(function(require){var module={exports:{}};var exports=module.exports;
@@ -6840,7 +7006,7 @@ const I18N = require('./i18n.js');
 const LANG = require('./lang.js');
 
 const APP = 'Memeschmiede';
-const VERSION = '1.0';
+const VERSION = '1.1';
 const LEGAL = {"name":"Sebastian Straub","street":"Enzianweg 1","city":"89269 Vöhringen","email":"seba.straub99@gmail.com","phone":""};
 const ICON = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -7186,10 +7352,8 @@ function netState() {
 function healPhotos(room) {
   for (const ph of room.photos || []) {
     if (ph.ok || !R.hasPhoto(ph.id)) continue;
-    const k = ph.id + '|' + room.v;
     if (S.healed[ph.id] && Date.now() - S.healed[ph.id] < 8000) continue;
     S.healed[ph.id] = Date.now();
-    void k;
     act({ t: 'photo', data: R.photoData(ph.id) }, true);
   }
 }
@@ -7344,7 +7508,7 @@ function renderLobby() {
   const r = S.room;
   $('mTitle').textContent = 'Warteraum';
   const body = $('mBody');
-  if (S.lobbyKey !== r.code || !body.querySelector('#lPhotos')) {
+  if (S.lobbyKey !== r.code || !body.querySelector('#lCfg')) {
     S.lobbyKey = r.code;
     body.innerHTML = '';
     const top = el('div', 'coderow');
@@ -7359,7 +7523,7 @@ function renderLobby() {
     qr.onclick = () => openInvite(r.code);
     top.append(left, qr);
     body.appendChild(top);
-    for (const id of ['lPlayers', 'lPhotos', 'lCfg', 'lStart']) body.appendChild(el('div', 'stack')).id = id;
+    for (const id of ['lPlayers', 'lCfg', 'lStart']) body.appendChild(el('div', 'stack')).id = id;
   }
   /* Spieler */
   const pl = $('lPlayers');
@@ -7376,11 +7540,9 @@ function renderLobby() {
     const tg = el('span', 'tag');
     tg.innerHTML = tags.map((x) => '<span>' + esc(x) + '</span>').join(', ');
     li.appendChild(tg);
-    if (p.photos) li.appendChild(el('span', 'cnt', p.photos === 1 ? '1 Foto' : `${p.photos} Fotos`));
     ul.appendChild(li);
   }
   pl.appendChild(ul);
-  renderPhotos(r);
   /* Einstellungen */
   const cf = $('lCfg');
   cf.innerHTML = '';
@@ -7388,7 +7550,7 @@ function renderLobby() {
   else {
     cf.appendChild(el('span', 'label', 'Einstellungen'));
     const p = el('p', 'hint');
-    const parts = [`${r.cfg.rounds} Runden`, { tpl: 'gezeichnete Vorlagen', photo: 'eure Fotos', mix: 'Vorlagen und eure Fotos' }[r.cfg.source], r.cfg.turn ? `${r.cfg.turn} s zum Schreiben` : 'ohne Zeitlimit'];
+    const parts = [`${r.cfg.rounds} Runden`, { tpl: 'gezeichnete Vorlagen', photo: 'eure Fotos', mix: 'eure Fotos und Vorlagen im Wechsel' }[r.cfg.source], r.cfg.turn ? `${r.cfg.turn} s zum Schreiben` : 'ohne Zeitlimit'];
     if (r.cfg.open === false) parts.push('nur mit Code');
     p.innerHTML = parts.map((x) => '<span>' + esc(x) + '</span>').join(', ') + '.';
     cf.appendChild(p);
@@ -7408,66 +7570,6 @@ function renderLobby() {
   st.appendChild(leave);
 }
 
-/* Fotos: jeder bis zu 3, die anderen sehen sie als kleine Vorschau */
-function renderPhotos(r) {
-  const box = $('lPhotos');
-  const key = JSON.stringify(r.photos.map((p) => [p.id, p.ok, p.by])) + '|' + I18N.lang;
-  if (box._k === key) return;
-  box._k = key;
-  box.innerHTML = '';
-  box.appendChild(el('span', 'label', 'Eure Fotos'));
-  box.appendChild(el('p', 'hint', `Jeder kann bis zu ${RM.MAX_PHOTOS} Fotos aus der Galerie beisteuern. Sie kommen als Bilder ins Spiel, wenn der Host „Eure Fotos“ oder „Gemischt“ wählt.`));
-  const grid = el('div', 'photos');
-  for (const ph of r.photos) {
-    const d = el('div', 'photo');
-    const im = el('img');
-    im.alt = '';
-    const set = () => {
-      if (R.hasPhoto(ph.id)) im.src = R.photoData(ph.id);
-    };
-    set();
-    if (!R.hasPhoto(ph.id) && ph.ok) ensureImage({ k: 'photo', id: ph.id }).then(set, () => {});
-    d.appendChild(im);
-    d.appendChild(raw(el('span', 'by', ph.mine ? I18N.t('Du') : ph.by)));
-    if (ph.mine || r.owner) {
-      const x = el('button', 'x');
-      x.type = 'button';
-      x.innerHTML = ICON.close;
-      x.setAttribute('aria-label', 'Foto entfernen');
-      x.onclick = () => act({ t: 'unphoto', id: ph.id });
-      d.appendChild(x);
-    }
-    grid.appendChild(d);
-  }
-  const mine = r.photos.filter((p) => p.mine).length;
-  if (mine < RM.MAX_PHOTOS) {
-    const add = el('label', 'photo add');
-    add.appendChild(el('span', '', 'Foto hinzufügen'));
-    const inp = el('input');
-    inp.type = 'file';
-    inp.accept = 'image/*';
-    inp.onchange = async () => {
-      const f = inp.files && inp.files[0];
-      inp.value = '';
-      if (!f) return;
-      add.firstChild.textContent = I18N.t('Lädt …');
-      try {
-        const data = await R.shrinkPhoto(f, 140000);
-        const res = await act({ t: 'photo', data });
-
-        if (res.data && res.data.id) R.setPhoto(res.data.id, data);
-      } catch (e) {
-        toast((e && e.message) || 'Das Foto ging nicht.');
-      }
-      box._k = '';
-      renderPhotos(S.room);
-    };
-    add.appendChild(inp);
-    grid.appendChild(add);
-  }
-  box.appendChild(grid);
-}
-
 function settingsFields(r) {
   const out = [];
   const field = (label, items, value, key, hint) => {
@@ -7479,28 +7581,33 @@ function settingsFields(r) {
     if (hint) f.appendChild(el('span', 'hint', hint));
     return f;
   };
-  const photos = r.photos.length;
   out.push(
     field(
       'Bilder',
       [
-        { value: 'tpl', label: 'Vorlagen' },
         { value: 'photo', label: 'Eure Fotos' },
         { value: 'mix', label: 'Gemischt' },
+        { value: 'tpl', label: 'Vorlagen' },
       ],
       r.cfg.source,
       'source',
-      r.cfg.source === 'tpl'
-        ? `${TPL.TEMPLATES.length} gezeichnete Szenen, von der Katze um drei Uhr bis zur Gans, die dich jagt.`
-        : photos
-          ? photos === 1
-            ? 'Bisher 1 Foto. Reicht es nicht für alle Runden, kommen Vorlagen dazu.'
-            : `Bisher ${photos} Fotos. Reichen sie nicht für alle Runden, kommen Vorlagen dazu.`
-          : 'Noch keine Fotos. Ladet oben welche hoch.'
+      r.cfg.source === 'photo'
+        ? 'Jede Runde sucht jeder ein Foto aus seiner Galerie. Dann bekommt jeder das Foto von jemand anderem und schreibt etwas dazu.'
+        : r.cfg.source === 'mix'
+          ? 'Abwechselnd: eine Runde mit euren Fotos, eine mit einer gezeichneten Vorlage.'
+          : `${TPL.TEMPLATES.length} gezeichnete Szenen, von der Katze um drei Uhr bis zur Gans, die dich jagt. Alle schreiben zum selben Bild.`
     )
   );
   out.push(field('Runden', E.ROUNDS.map((n) => ({ value: n, label: String(n) })), r.cfg.rounds, 'rounds'));
-  out.push(field('Zeit zum Schreiben', RM.TURN_CHOICES.map((v) => ({ value: v, label: v ? v + ' s' : 'Aus' })), r.cfg.turn, 'turn', 'Wer bis dahin nichts abgibt, setzt die Runde aus. Zum Abstimmen gibt es 45 Sekunden.'));
+  out.push(
+    field(
+      'Zeit zum Schreiben',
+      RM.TURN_CHOICES.map((v) => ({ value: v, label: v ? v + ' s' : 'Aus' })),
+      r.cfg.turn,
+      'turn',
+      r.cfg.turn ? 'Fürs Fotosuchen gibt es 2 Minuten, fürs Abstimmen 45 Sekunden. Wer bis dahin nichts abgibt, setzt aus.' : 'Ohne Zeitlimit geht es weiter, sobald alle so weit sind. Beim Fotosuchen kann der Host früher starten.'
+    )
+  );
   out.push(
     field(
       'Wer darf dazu?',
@@ -7528,7 +7635,7 @@ function renderChips(g) {
       const cls = ['chip'];
       if (p.id === g.me) cls.push('me');
       if (p.gone || !p.online) cls.push('off');
-      if ((g.phase === 'write' || g.phase === 'vote') && g.waiting.indexOf(p.id) < 0) cls.push('done');
+      if ((g.phase === 'upload' || g.phase === 'write' || g.phase === 'vote') && g.waiting.indexOf(p.id) < 0) cls.push('done');
       return `<span class="${cls.join(' ')}" data-seat="${p.id}"><b data-no-i18n>${esc(p.name)}</b><i>${p.score}</i></span>`;
     })
     .join('');
@@ -7565,16 +7672,106 @@ function renderGame() {
   if (!g) return;
   renderChips(g);
   setTitle(g.phase === 'over' ? 'Endstand' : `Runde ${g.round} von ${g.rounds}`);
-  if (g.phase === 'write') renderWrite(g);
+  if (g.phase === 'upload') renderUpload(g);
+  else if (g.phase === 'write') renderWrite(g);
   else if (g.phase === 'vote') renderVote(g);
   else if (g.phase === 'result') renderResult(g);
   else renderOver(g);
 }
 
+/* Fotosuche: jeder wählt ein Foto aus der Galerie oder setzt diesmal aus */
+function pickButton(label, cls, onFile) {
+  const b = el('label', cls);
+  b.appendChild(el('span', '', label));
+  const inp = el('input');
+  inp.type = 'file';
+  inp.accept = 'image/*';
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0];
+    inp.value = '';
+    if (f) onFile(f, b);
+  };
+  b.appendChild(inp);
+  return b;
+}
+
+async function uploadPhoto(f, b) {
+  if (S.uploading) return;
+  S.uploading = true;
+  if (b) b.firstChild.textContent = I18N.t('Lädt …');
+  try {
+    const data = await R.shrinkPhoto(f, 140000);
+    const res = await act({ t: 'photo', data });
+    if (res.data && res.data.id) R.setPhoto(res.data.id, data);
+  } catch (e) {
+    toast((e && e.message) || 'Das Foto ging nicht.');
+  }
+  S.uploading = false;
+  $('gBody')._k = '';
+  renderGame();
+}
+
+function renderUpload(g) {
+  const body = $('gBody');
+  const key = 'u|' + g.id + '|' + g.round + '|' + String(g.myUpload) + '|' + I18N.lang;
+  const done = g.players.filter((p) => !p.gone).length - g.waiting.length;
+  const total = g.players.filter((p) => !p.gone).length;
+  if (body._k !== key) {
+    body._k = key;
+    body.innerHTML = '';
+    body.appendChild(el('h2', 'phase mtext', 'Foto suchen'));
+    body.appendChild(el('p', 'hint', 'Such ein Foto aus deiner Galerie raus: Leute, Essen, Screenshots, alles geht. Jemand anderes schreibt etwas dazu, und du bekommst dafür ein fremdes Foto.'));
+    if (g.myUpload === undefined) {
+      body.appendChild(pickButton('Foto auswählen', 'pickzone', uploadPhoto));
+      const no = el('button', 'btn ghost', 'Diesmal kein Foto');
+      no.onclick = () => move({ t: 'nophoto' });
+      body.appendChild(no);
+    } else if (g.myUpload) {
+      const fr = el('div', 'meme');
+      const c = el('canvas');
+      raw(c);
+      fr.appendChild(c);
+      ensureImage({ k: 'photo', id: g.myUpload })
+        .then((im) => R.draw(c, im, { k: 'photo', id: g.myUpload }, [], { dpr: Math.min(2, window.devicePixelRatio || 1) }))
+        .catch(() => {});
+      body.appendChild(fr);
+      body.appendChild(pickButton('Anderes Foto', 'btn', uploadPhoto));
+    } else {
+      body.appendChild(status('Du setzt diesmal aus. Schreiben darfst du trotzdem.', 'small'));
+      body.appendChild(pickButton('Doch ein Foto', 'btn', uploadPhoto));
+    }
+    raw(body.appendChild(status('', ''))).id = 'uStatus';
+  }
+  const st = document.getElementById('uStatus');
+  if (st) st.textContent = g.photos === 1 ? I18N.t('{0} von {1} sind fertig, 1 Foto ist da.', done, total) : I18N.t('{0} von {1} sind fertig, {2} Fotos sind da.', done, total, g.photos);
+  const fk = 'uf|' + key + '|' + g.photos + '|' + (S.room && S.room.owner);
+  const f = $('gFoot');
+  if (f._k !== fk) {
+    f._k = fk;
+    if (S.room && S.room.owner) {
+      const go = el('button', 'btn primary', g.photos ? (g.photos === 1 ? 'Los mit 1 Foto' : `Los mit ${g.photos} Fotos`) : 'Warte auf Fotos');
+      go.disabled = !g.photos;
+      go.onclick = () => move({ t: 'go' });
+      foot(go);
+    } else foot(el('p', 'wait', 'Es geht los, sobald alle so weit sind.'));
+  }
+}
+
 /* Schreiben: Vorschau oben, darunter ein Feld je Textstelle. Wird nur neu gebaut, wenn sich Bild oder Abgabe ändern. */
 function renderWrite(g) {
   const body = $('gBody');
-  const dk = g.id + '|' + g.round + '|' + imgKey(g.img);
+  $('gFoot')._k = '';
+  if (!g.myImg) {
+    if (body._k !== 'w0|' + g.round) {
+      body._k = 'w0|' + g.round;
+      body.innerHTML = '';
+      body.appendChild(status('Diese Runde schaust du zu. Gleich darfst du abstimmen.'));
+      foot(null);
+    }
+    return;
+  }
+  const img = g.myImg;
+  const dk = g.id + '|' + g.round + '|' + imgKey(img);
   if (!S.draft || S.draft.key !== dk) S.draft = { key: dk, texts: g.mine ? g.mine.slice() : [] };
   const key = 'w|' + dk + '|' + (g.mine ? 'sent' : 'open') + '|' + I18N.lang;
   const left = g.waiting.filter((id) => id !== g.me).length;
@@ -7582,8 +7779,14 @@ function renderWrite(g) {
   if (body._k !== key) {
     body._k = key;
     body.innerHTML = '';
-    const hints = R.hintsFor(g.img);
-    const preview = memeEl(g.img, S.draft.texts, 'live', { placeholders: !g.mine, label: (i, h) => I18N.t(h) });
+    const hints = R.hintsFor(img);
+    if (g.myPhotoBy) {
+      const by = el('p', 'photoby');
+      by.appendChild(document.createTextNode(I18N.t('Foto von') + ' '));
+      by.appendChild(raw(el('b', '', g.myPhotoBy === g.me ? I18N.t('dir') : nameOf(g.myPhotoBy))));
+      body.appendChild(by);
+    }
+    const preview = memeEl(img, S.draft.texts, 'live', { placeholders: !g.mine, label: (i, h) => I18N.t(h) });
     body.appendChild(preview);
     raw(body.appendChild(status('', 'small'))).id = 'wStatus';
     if (g.mine) {
@@ -7670,7 +7873,7 @@ function renderVote(g) {
     raw(body.appendChild(status('', ''))).id = 'vStatus';
     const list = el('div', 'gal');
     g.subs.forEach((s, i) => {
-      const m = memeEl(g.img, s.texts, s.mine ? 'own' : 'pick');
+      const m = memeEl(s.img, s.texts, s.mine ? 'own' : 'pick');
       const it = el('div', 'galitem');
       it.appendChild(m);
       if (s.mine) it.appendChild(el('div', 'gm', 'Dein Meme. Dafür kannst du nicht stimmen.'));
@@ -7732,7 +7935,8 @@ function renderResult(g) {
     by.appendChild(raw(el('b', '', nameOf(s.by))));
     by.appendChild(document.createTextNode(' '));
     by.appendChild(el('span', '', s.votes === 1 ? '+1 Punkt' : `+${s.votes} Punkte`));
-    body.append(by, memeEl(Rr.img, s.texts, 'win'));
+    body.append(by, memeEl(s.img, s.texts, 'win'));
+    if (s.photoBy) body.appendChild(photoLine(s.photoBy));
   }
   const rest = Rr.subs.filter((s) => !s.win);
   if (rest.length) {
@@ -7743,7 +7947,8 @@ function renderResult(g) {
       const meta = el('div', 'gm');
       meta.appendChild(raw(el('b', '', nameOf(s.by))));
       meta.appendChild(el('span', '', s.votes === 1 ? '1 Stimme' : `${s.votes} Stimmen`));
-      it.append(memeEl(Rr.img, s.texts), meta);
+      it.append(memeEl(s.img, s.texts), meta);
+      if (s.photoBy) it.appendChild(photoLine(s.photoBy));
       list.appendChild(it);
     }
     body.appendChild(list);
@@ -7751,6 +7956,13 @@ function renderResult(g) {
   const b = el('button', 'btn primary', g.round >= g.rounds ? 'Zum Endstand' : 'Nächstes Bild');
   b.onclick = () => move({ t: 'next' });
   foot(b);
+}
+
+function photoLine(by) {
+  const p = el('p', 'photoby small');
+  p.appendChild(document.createTextNode(I18N.t('Foto von') + ' '));
+  p.appendChild(raw(el('b', '', nameOf(by))));
+  return p;
 }
 
 function nameCell(p, me) {
@@ -7791,7 +8003,7 @@ function renderOver(g) {
       const who = el('span');
       who.appendChild(raw(el('b', '', nameOf(h.by))));
       who.appendChild(document.createTextNode(', '));
-      who.appendChild(el('span', '', I18N.t('Runde {0}', h.round)));
+      who.appendChild(raw(el('span', '', I18N.t('Runde {0}', h.round) + (h.photoBy ? ', ' + I18N.t('Foto von') + ' ' + nameOf(h.photoBy) : ''))));
       const sh = el('button', 'btn', 'Teilen');
       sh.onclick = () => shareMeme(m);
       meta.append(who, sh);
@@ -7870,7 +8082,8 @@ function openMenu() {
   add('Punktestand', openScore);
   add("So geht's", () => openRules(openMenu));
   if (S.room && S.room.owner && g && g.phase !== 'over') {
-    if (g.phase === 'write' && !g.done) add('Anderes Bild', () => (closeSheet(), move({ t: 'reroll' })));
+    if (g.phase === 'write' && !g.done && g.img && g.img.k === 'tpl') add('Andere Vorlage', () => (closeSheet(), move({ t: 'reroll' })));
+    if (g.phase === 'upload') add('Mit den Fotos starten, die da sind', () => (closeSheet(), move({ t: 'go' })));
     add('Runde überspringen', () => (closeSheet(), move({ t: 'skip' })));
     add('Spiel beenden', () => (closeSheet(), move({ t: 'end' })));
     add('Zurück in den Warteraum', () => (closeSheet(), act({ t: 'lobby' })));
@@ -7893,10 +8106,12 @@ function openRules(back) {
     w.appendChild(el('h3', '', h));
     for (const p of ps) w.appendChild(el('p', '', p));
   };
-  sec('Eine Runde', 'Alle bekommen dasselbe Bild. Jeder schreibt seinen Text dazu: oben und unten wie bei klassischen Memes, oder als Schild an die Figuren. Die Vorschau zeigt sofort, wie es aussieht.', 'Wenn alle fertig sind, erscheinen alle Memes ohne Namen. Jeder stimmt für sein Lieblingsmeme, nur nicht für das eigene.');
+  sec('Fotorunde', 'Jeder sucht ein Foto aus seiner Galerie. Dann bekommt jeder das Foto von jemand anderem und schreibt oben und unten seinen Text dazu. Die Vorschau zeigt sofort, wie es aussieht.');
+  sec('Vorlagenrunde', 'Alle bekommen dieselbe gezeichnete Szene und schreiben ihren Text dazu, oben und unten oder als Schild an die Figuren.');
+  sec('Abstimmen', 'Wenn alle fertig sind, erscheinen alle Memes ohne Namen. Jeder stimmt für sein Lieblingsmeme, nur nicht für das eigene.');
   sec('Punkte', 'Jede Stimme ist ein Punkt. Nach der letzten Runde gewinnt, wer die meisten Punkte hat. Am Ende könnt ihr die Siegermemes teilen.');
-  sec('Bilder', 'Vorlagen sind eigene gezeichnete Szenen. Mit „Eure Fotos“ kommen Bilder aus euren Galerien ins Spiel: Jeder kann im Warteraum bis zu drei hochladen.');
-  sec('Zeit', 'Mit Zeitlimit wird kurz vor Ablauf abgegeben, was du schon geschrieben hast. Wer gar nichts geschrieben hat, setzt die Runde aus.');
+  sec('Bilder', 'Der Host wählt: nur eure Fotos, nur Vorlagen, oder abwechselnd. Fotos bleiben nur in dieser Partie und werden nirgends gespeichert.');
+  sec('Zeit', 'Mit Zeitlimit gibt es 2 Minuten zum Fotosuchen. Kurz vor Ablauf der Schreibzeit wird abgegeben, was du schon geschrieben hast. Wer gar nichts geschrieben hat, setzt die Runde aus.');
   openSheet('rules', "So geht's", w, back ? { back } : {});
 }
 
