@@ -75,6 +75,7 @@ button {
 .app {
   position: relative;
   max-width: 560px;
+  height: 100vh;
   height: 100dvh;
   margin: 0 auto;
   overflow: hidden;
@@ -283,10 +284,14 @@ textarea::placeholder {
   flex-direction: column;
   gap: 16px;
 }
+.home > * {
+  flex-shrink: 0;
+}
 .hero {
   position: relative;
   height: 222px;
   margin: 4px 0 0;
+  pointer-events: none;
 }
 .hcard {
   position: absolute;
@@ -474,11 +479,23 @@ input.codeinput {
 
 /* ---------- Spiel ---------- */
 .game {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   padding: 0;
   overflow: hidden;
+}
+.game > .gtop,
+.game > .banner,
+.game > .gfoot {
+  flex: none;
+}
+.game > .banner {
+  margin: 0 14px 6px;
+}
+.game > .gbody {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
 }
 .gtop {
   display: flex;
@@ -1153,6 +1170,59 @@ input.codeinput {
   color: #fff;
 }
 
+/* Startseite: offene Tische */
+.sect {
+  margin: 10px 0 -2px;
+  font: 800 19px/1.2 var(--display);
+}
+.ttile {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  align-items: center;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--velvet2);
+  color: var(--ink);
+  text-align: left;
+}
+.ttile .tnames {
+  grid-column: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ttile .tnames b {
+  font-weight: 800;
+}
+.ttile .tmeta {
+  grid-column: 1;
+  color: var(--ink2);
+  font-size: 13.5px;
+}
+.ttile .tgo {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: var(--brass);
+  color: var(--boneink);
+  font: 800 15px/1 var(--display);
+}
+input.nameinput.need {
+  border-color: var(--brass);
+  box-shadow: 0 0 0 3px rgba(227, 171, 63, 0.35);
+}
+@media (max-height: 740px) {
+  .hero {
+    transform: scale(0.76);
+    transform-origin: 50% 0;
+    margin-bottom: -53px;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -1586,6 +1656,18 @@ module.exports = Object.assign({}, require('./lang-common.js'), {
   'Du bist an Tisch {0} eingeladen. Wie sollen dich die anderen sehen?': ['You’re invited to table {0}. What should the others call you?', 'Tu es invité·e à la table {0}. Quel nom les autres verront-ils ?'],
   'An Tisch {0} setzen': ['Sit down at table {0}', 'S’asseoir à la table {0}'],
 
+  'Offene Tische': ['Open tables', 'Tables ouvertes'],
+  'Gerade ist kein offener Tisch da. Eröffne einen oder gib einen Code ein.': ['No open table right now. Open one or enter a code.', 'Aucune table ouverte pour le moment. Ouvres-en une ou saisis un code.'],
+  'Oder mit dem Code, den der Host im Warteraum sieht:': ['Or with the code the host sees in the lobby:', 'Ou avec le code que l’hôte voit au salon :'],
+  '1 Spieler': ['1 player', '1 joueur'],
+  '{0} Spieler': ['{0} players', '{0} joueurs'],
+  'Hinsetzen': ['Sit down', 'S’asseoir'],
+  'Wer darf dazu?': ['Who can join?', 'Qui peut rejoindre ?'],
+  'Alle (offener Tisch)': ['Anyone (open table)', 'Tout le monde (table ouverte)'],
+  'Nur mit Code': ['Code only', 'Avec code seulement'],
+  'nur mit Code': ['code only', 'avec code seulement'],
+  'Der Tisch steht auf der Startseite unter „Offene Tische“, bis die Partie startet.': ['The table is listed on the start page under “Open tables” until the game starts.', 'La table apparaît sur l’accueil sous « Tables ouvertes » jusqu’au début de la partie.'],
+  'Der Tisch steht in keiner Liste. Dazu kommt nur, wer Code, Link oder QR-Code hat.': ['The table isn’t listed. Only people with the code, link or QR code can join.', 'La table n’est listée nulle part. Seuls ceux qui ont le code, le lien ou le QR code peuvent venir.'],
   /* Warteraum */
   'Warteraum': ['Lobby', 'Salon'],
   'Am Tisch ({0})': ['At the table ({0})', 'À la table ({0})'],
@@ -2978,7 +3060,7 @@ class Room {
     this.players = [];
     this.owner = null;
     this.deputy = null;
-    this.cfg = { judging: 'judge', deck: 'mixed', goal: 7, turn: 60, group: null };
+    this.cfg = { judging: 'judge', deck: 'mixed', goal: 7, turn: 60, group: null, open: true };
     /* Karten der geladenen Gruppe (vom Host) */
     this.groupCards = [];
     this.phase = 'lobby';
@@ -3186,8 +3268,13 @@ class Room {
   setNr() {}
 
   /* Tische sind privat: nur mit Link, QR-Code oder Raumcode. */
+  /* Eintrag für „Offene Tische“: nur im Warteraum, solange der Tisch offen und nicht voll ist. */
   listing() {
-    return null;
+    const here = this.players.filter((p) => !p.left);
+    if (!this.cfg.open || this.phase !== 'lobby' || !here.length || here.length >= MAX_PLAYERS) return null;
+    const ow = here.find((p) => p.pid === this.owner);
+    const names = (ow ? [ow] : []).concat(here.filter((p) => p !== ow)).map((p) => p.name);
+    return { code: this.code, phase: 'lobby', names, size: MAX_PLAYERS, judging: this.cfg.judging, group: this.cfg.group ? this.cfg.group.name : '' };
   }
 
   handle(pid, msg) {
@@ -3211,6 +3298,7 @@ class Room {
       if (!boss) return { error: 'Nur der Host ändert die Einstellungen.' };
       if (this.phase !== 'lobby') return { error: 'Das Spiel läuft schon.' };
       if (E.JUDGING.includes(msg.judging)) this.cfg.judging = msg.judging;
+      if (typeof msg.open === 'boolean') this.cfg.open = msg.open;
       if (E.DECKS.includes(msg.deck)) this.cfg.deck = msg.deck;
       if (E.GOALS.includes(msg.goal)) this.cfg.goal = msg.goal;
       if (TURN_CHOICES.includes(msg.turn)) this.cfg.turn = msg.turn;
@@ -6223,14 +6311,11 @@ function validTable(t) {
     t &&
     typeof t.code === 'string' &&
     /^[A-HJ-NP-Z]{5}$/.test(t.code) &&
-    (t.phase === 'lobby' || t.phase === 'game') &&
+    t.phase === 'lobby' &&
     Array.isArray(t.names) &&
     t.names.length >= 1 &&
-    t.names.length <= 4 &&
+    t.names.length <= 12 &&
     t.names.every((x) => typeof x === 'string') &&
-    Number.isInteger(t.size) &&
-    t.size >= 2 &&
-    t.size <= 4 &&
     Number.isFinite(t.at)
   );
 }
@@ -6278,19 +6363,13 @@ class TableWatch {
     } else {
       const t = await unseal(this.key, bytes);
       if (!validTable(t)) return;
-      const game = t.phase === 'game';
       this.tables[topic] = {
         code: t.code,
-        phase: t.phase,
-        names: t.names.map((x) => x.slice(0, 16)),
-        bots: game && Array.isArray(t.bots) ? t.names.map((_, i) => !!t.bots[i]) : t.names.map(() => false),
-        take: game && Array.isArray(t.take) ? t.take.filter((i) => Number.isInteger(i) && i >= 0 && i < t.size) : [],
-        size: t.size,
-        open: !game && t.names.length < t.size,
-        scores: game && Array.isArray(t.scores) && t.scores.length === 2 && t.scores.every(Number.isInteger) ? t.scores.slice() : null,
-        target: t.target === 11 ? 11 : 21,
-        over: game && !!t.over,
-        level: typeof t.level === 'string' ? t.level : '',
+        phase: 'lobby',
+        names: t.names.map((x) => x.slice(0, 18)),
+        open: true,
+        judging: t.judging === 'vote' ? 'vote' : 'judge',
+        group: typeof t.group === 'string' ? t.group.slice(0, 30) : '',
         at: t.at,
       };
     }
@@ -6300,16 +6379,15 @@ class TableWatch {
   list() {
     const now = Date.now();
     /* Tische mit freien Plätzen zuerst, dann wartende, dann laufende; jeweils die neuesten oben */
-    const rank = (t) => (t.open ? 0 : t.take.length ? 1 : t.phase === 'lobby' ? 2 : 3);
     return Object.values(this.tables)
       .filter((t) => now - t.at < T.stale && t.at - now < T.stale)
-      .sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
+      .sort((a, b) => b.at - a.at || a.code.localeCompare(b.code));
   }
 
   _emit() {
     if (this.closed) return;
     const list = this.list();
-    const sig = JSON.stringify(list.map((t) => [t.code, t.phase, t.names, t.take, t.size, t.scores, t.over, t.level]));
+    const sig = JSON.stringify(list.map((t) => [t.code, t.names, t.judging, t.group]));
     if (sig === this.last) return;
     this.last = sig;
     this.onList(list);
@@ -7141,7 +7219,7 @@ const I18N = require('./i18n.js');
 const LANG = require('./lang.js');
 
 const APP = 'Galgenhumor';
-const VERSION = '1.0';
+const VERSION = '1.1';
 const LEGAL = {"name":"Sebastian Straub","street":"Enzianweg 1","city":"89269 Vöhringen","email":"seba.straub99@gmail.com","phone":""};
 const ICON = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -7341,15 +7419,63 @@ function nameRow() {
   inp.oninput = () => {
     settings.name = inp.value.trim();
     saveSettings();
+    if (settings.name) inp.classList.remove('need');
   };
   return inp;
 }
 
 function needName(inp) {
   if (settings.name) return false;
+  inp = inp || document.querySelector('#hBody .nameinput');
   toast('Gib zuerst deinen Namen ein.');
-  inp.focus();
+  if (inp) {
+    inp.classList.add('need');
+    inp.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    inp.focus();
+  }
   return true;
+}
+
+/* ---------- Offene Tische auf der Startseite ---------- */
+let watch = null;
+let tables = [];
+function stopWatch() {
+  if (watch) watch.close();
+  watch = null;
+  tables = [];
+}
+function startWatch() {
+  if (watch || inClaude()) return;
+  watch = new Net.TableWatch((list) => {
+    tables = list;
+    renderTables();
+  });
+  watch.start().catch(() => {});
+}
+function renderTables() {
+  const box = document.getElementById('hTables');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!tables.length) {
+    box.appendChild(el('p', 'hint', 'Gerade ist kein offener Tisch da. Eröffne einen oder gib einen Code ein.'));
+    return;
+  }
+  for (const t of tables) {
+    const b = el('button', 'ttile');
+    b.type = 'button';
+    const who = el('span', 'tnames');
+    who.appendChild(raw(el('b', '', t.names[0])));
+    if (t.names.length > 1) who.appendChild(raw(el('span', '', ', ' + t.names.slice(1, 4).join(', ') + (t.names.length > 4 ? ' …' : ''))));
+    b.appendChild(who);
+    const meta = [t.names.length === 1 ? '1 Spieler' : `${t.names.length} Spieler`, t.judging === 'vote' ? 'Alle stimmen ab' : 'Richter reihum'];
+    const m = el('span', 'tmeta');
+    m.innerHTML = meta.map((x) => '<span>' + esc(x) + '</span>').join(', ');
+    if (t.group) m.appendChild(raw(el('span', '', ', ★ ' + t.group)));
+    b.appendChild(m);
+    b.appendChild(el('span', 'tgo', 'Hinsetzen'));
+    b.onclick = () => !needName() && joinRoom(t.code);
+    box.appendChild(b);
+  }
 }
 
 function renderHome(msg) {
@@ -7371,15 +7497,30 @@ function renderHome(msg) {
   const open = el('button', 'btn primary', 'Tisch eröffnen');
   open.onclick = () => !needName(inp) && hostRoom();
   body.appendChild(open);
-  body.appendChild(el('p', 'or', 'oder mit Code an einen Tisch'));
+  body.appendChild(el('h2', 'sect', 'Offene Tische'));
+  const tb = el('div', 'stack tight');
+  tb.id = 'hTables';
+  body.appendChild(tb);
+  renderTables();
+  body.appendChild(el('p', 'or', 'Oder mit dem Code, den der Host im Warteraum sieht:'));
   const row = el('div', 'joinrow');
   const code = el('input', 'codeinput');
   code.type = 'text';
   code.maxLength = 5;
   code.placeholder = 'CODE';
-  code.autocapitalize = 'characters';
+  code.setAttribute('autocapitalize', 'characters');
+  code.setAttribute('autocorrect', 'off');
+  code.setAttribute('autocomplete', 'off');
+  code.setAttribute('spellcheck', 'false');
+  code.setAttribute('enterkeyhint', 'go');
   code.setAttribute('aria-label', 'Tisch-Code');
+  code.oninput = () => {
+    const v = code.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
+    if (v !== code.value) code.value = v;
+    go.disabled = v.length !== 5;
+  };
   const go = el('button', 'btn', 'Beitreten');
+  go.disabled = true;
   go.onclick = () => {
     if (needName(inp)) return;
     const c = Net.normCode(code.value);
@@ -7389,6 +7530,7 @@ function renderHome(msg) {
   code.onkeydown = (ev) => ev.key === 'Enter' && go.click();
   row.append(code, go);
   body.appendChild(row);
+  if (S.screen === 'home' || !S.session) startWatch();
 }
 
 /* ---------- Am Tisch ---------- */
@@ -7503,6 +7645,7 @@ function mpBusy(text) {
 }
 
 async function enterRoom(busyText, go, failText, keepRecord) {
+  stopWatch();
   stopTable();
   S.lobbyKey = '';
   mpBusy(busyText);
@@ -7644,6 +7787,7 @@ function renderLobby() {
     const p = el('p', 'hint');
     const parts = [r.cfg.judging === 'vote' ? 'Alle stimmen ab' : 'Richter reihum', r.cfg.deck === 'group' ? 'Nur eure Karten' : 'Grunddeck und eure Karten', `bis ${r.cfg.goal} Punkte`, r.cfg.turn ? `Bedenkzeit ${r.cfg.turn} s` : 'ohne Bedenkzeit'];
     if (r.cfg.group) parts.push(`Gruppe „${r.cfg.group.name}“`);
+    if (r.cfg.open === false) parts.push('nur mit Code');
     p.innerHTML = parts.map((x) => '<span>' + esc(x) + '</span>').join(', ') + '.';
     cf.appendChild(p);
   }
@@ -7744,6 +7888,18 @@ function settingsFields(r) {
   out.push(field('Gewonnen hat, wer zuerst', E.GOALS.map((g) => ({ value: g, label: `${g} Punkte` })), r.cfg.goal, 'goal'));
   out.push(field('Bedenkzeit', [0, 30, 60, 90].map((v) => ({ value: v, label: v ? v + ' s' : 'Aus' })), r.cfg.turn, 'turn', 'Wer länger braucht, für den legt oder wählt der Zufall.'));
   out.push(groupField(r));
+  out.push(
+    field(
+      'Wer darf dazu?',
+      [
+        { value: true, label: 'Alle (offener Tisch)' },
+        { value: false, label: 'Nur mit Code' },
+      ],
+      r.cfg.open !== false,
+      'open',
+      r.cfg.open !== false ? 'Der Tisch steht auf der Startseite unter „Offene Tische“, bis die Partie startet.' : 'Der Tisch steht in keiner Liste. Dazu kommt nur, wer Code, Link oder QR-Code hat.'
+    )
+  );
   return out;
 }
 
